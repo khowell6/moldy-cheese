@@ -104,7 +104,6 @@ section{
   position:absolute;inset:0;
   z-index:1;
   pointer-events:none;
-  transform-origin:45% 80%;
 }
 #chase-anim{
   width:100%;height:100%;
@@ -112,17 +111,6 @@ section{
   object-position:center bottom;
   display:block;
 }
-#chase-scene.jumping{
-  animation:chase-jump 690ms cubic-bezier(.15,.8,.2,1);
-}
-@keyframes chase-jump{
-  0%{transform:scaleY(.92) scaleX(1.05) translateY(0)}
-  16%{transform:scaleY(1.14) scaleX(.94) translateY(-16%)}
-  48%{transform:scaleY(1) scaleX(1) translateY(-22%)}
-  78%{transform:scaleY(1.08) scaleX(.96) translateY(-7%)}
-  100%{transform:scaleY(.97) scaleX(1.03) translateY(0)}
-}
-
 #lighting{
   position:absolute;inset:0;z-index:5;pointer-events:none;
   background:
@@ -336,6 +324,7 @@ section{
   background:#dcffa0;
   box-shadow:0 0 0 2px #230f28, 0 0 14px #c7ff6c;
 }
+#hall-marker.jumping{background:#ffd066}
 #run.jump-ready{background:#dcffa0;color:#230f28}
 #hall-obstacle img{
   display:block;
@@ -395,7 +384,7 @@ section{
 [hidden]{display:none}
 
 @media (prefers-reduced-motion:reduce){
-  #lighting,#fog,#chris-ingame,#cheese-sprite,#chase-scene.jumping,
+  #lighting,#fog,#chris-ingame,#cheese-sprite,
   #chris-cameo img,#speech-bubble.pop{animation:none}
   #cheese-sprite{transition:none}
 }
@@ -461,6 +450,7 @@ section{
 </dialog>
 <dialog class="cutscene" id="bedroom-scene" aria-label="Bedroom door cleared">
   <video id="bedroom-video" src="assets/bedroom-clear.mp4" preload="none" playsinline controls aria-label="Bedroom escape cutscene"></video>
+  <button id="bedroom-play" type="button" hidden>Play Cutscene</button>
   <button id="bedroom-continue" type="button" autofocus>Skip Cutscene</button>
 </dialog>
 </main>
@@ -672,19 +662,33 @@ const bedroomScene = document.querySelector('#bedroom-scene');
 const bedroomVideo = document.querySelector('#bedroom-video');
 const bedroomContinue = document.querySelector('#bedroom-continue');
 
+const bedroomPlay = document.querySelector('#bedroom-play');
+function playBedroomVideo() {
+  bedroomVideo.play().catch(() => {
+    if (!bedroomScene.open) return;
+    bedroomPlay.hidden = Boolean(bedroomVideo.error);
+    bedroomContinue.textContent = bedroomVideo.error ? 'Continue' : 'Skip Cutscene';
+    if (!bedroomPlay.hidden) bedroomPlay.focus();
+  });
+}
+bedroomPlay.onclick = playBedroomVideo;
+bedroomVideo.addEventListener('playing', () => {
+  if (document.activeElement === bedroomPlay) bedroomContinue.focus();
+  bedroomPlay.hidden = true;
+});
+
 function showBedroomCutscene() {
+  bedroomPlay.hidden = true;
   bedroomContinue.textContent = 'Skip Cutscene';
   bedroomVideo.muted = muted;
   bedroomVideo.currentTime = 0;
   bedroomScene.showModal();
-  bedroomVideo.play().catch(() => {
-    if (bedroomVideo.error) bedroomScene.close();
-    else bedroomContinue.textContent = 'Continue';
-  });
+  playBedroomVideo();
 }
 bedroomVideo.addEventListener('ended', () => bedroomScene.close());
 bedroomVideo.addEventListener('error', () => {
-  if (bedroomScene.open) bedroomScene.close();
+  bedroomPlay.hidden = true;
+  bedroomContinue.textContent = 'Continue';
 });
 bedroomContinue.onclick = () => bedroomScene.close();
 bedroomScene.addEventListener('close', () => {
@@ -811,6 +815,7 @@ function setJumpCue(label, ready=false){
   if(run.textContent!==label) run.textContent=label;
   run.classList.toggle('jump-ready',ready);
   marker.classList.toggle('ready',ready);
+  marker.classList.toggle('jumping',label==='JUMPING…');
 }
 function endHall(){
   hallActive=false;
@@ -819,7 +824,6 @@ function endHall(){
   run.classList.remove('jump-ready');
   obstacle.hidden=true;
   cheese.classList.remove('hall-active');
-  if (chaseScene) chaseScene.classList.remove('jumping');
   syncScene();
 }
 function nextObstacle(now){
@@ -1010,11 +1014,7 @@ run.onclick = () => {
       jumpStart=now;
       setJumpCue('JUMPING…');
       playSound('pop');
-      if (chaseScene) {
-        chaseScene.classList.remove('jumping');
-        void chaseScene.offsetWidth;
-        chaseScene.classList.add('jumping');
-      }
+
     }
     return;
   }
