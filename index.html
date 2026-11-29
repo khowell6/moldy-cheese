@@ -401,11 +401,27 @@ section{
   object-fit:contain;background:#100818;border-radius:8px;
 }
 .cutscene button{margin-top:10px;width:100%}
+#opening-video{
+  display:block;width:100%;height:min(65vh,32rem);height:min(65dvh,32rem);
+  object-fit:contain;background:#100818;border-radius:12px;
+}
+#opening-actions{display:flex;gap:8px;margin-top:12px}
+#opening-actions button{flex:1}
+#opening-intro[hidden],#game-screen[hidden]{display:none}
 </style>
 <main>
 <nav hidden aria-label="Choose a gift"><button aria-pressed="true" data-game="psych">Wait for iiiit…</button><button aria-pressed="false" data-game="cheese">Moldy Cheese</button></nav>
 <section id="psych" hidden aria-label="Wait for iiiit"><p id="quote" aria-live="polite">Tap for a line.</p><button id="sense">I’M SENSING SOMETHING…</button></section>
 <div id="title-card"><h1>Escape the Moldy Cheese</h1></div>
+<div id="opening-intro" hidden>
+  <video id="opening-video" src="assets/opening-cutscene.mp4" poster="assets/opening-poster.webp" preload="none" playsinline controls aria-label="Opening cutscene"></video>
+  <p id="opening-error" role="status" hidden>The intro couldn’t load. You can skip to the game.</p>
+  <div id="opening-actions">
+    <button id="opening-play" type="button">Play Intro</button>
+    <button id="opening-skip" type="button">Skip Intro</button>
+  </div>
+</div>
+<div id="game-screen">
 <fieldset id="difficulty-picker" hidden><legend>Choose a difficulty to start</legend><div class="difficulty-options">
 <button type="button" data-difficulty="easy">Easy</button>
 <button type="button" data-difficulty="medium">Medium</button>
@@ -443,6 +459,7 @@ section{
 <p id="escape-share-status" aria-live="polite" hidden></p>
 <div id="audio-controls"><button id="quit-during-game" type="button" hidden>Quit</button><button id="sound" type="button" aria-pressed="true">Sound on</button></div>
 <div id="shared-scoreboard"></div>
+</div>
 <dialog class="cutscene" id="quit-scene" aria-label="Quit cutscene">
   <video id="quit-video" src="assets/quit-cutscene.mp4" preload="none" playsinline controls aria-label="Quit cutscene"></video>
   <p id="quit-error" role="status" hidden>The cutscene couldn’t load.</p>
@@ -1149,6 +1166,30 @@ tabs.forEach(tab => tab.onclick = () => {
   updateBenchmark();
   showDifficulty();
 });
+const openingIntro = document.querySelector('#opening-intro');
+const openingVideo = document.querySelector('#opening-video');
+const openingError = document.querySelector('#opening-error');
+const openingPlay = document.querySelector('#opening-play');
+const gameScreen = document.querySelector('#game-screen');
+function finishIntro() {
+  openingVideo.pause();
+  openingIntro.hidden = true;
+  gameScreen.hidden = false;
+  difficultyPicker.querySelector('[data-difficulty]').focus();
+}
+openingPlay.onclick = () => {
+  openingVideo.play().catch(() => {
+    if (openingVideo.error) openingError.hidden = false;
+  });
+};
+openingVideo.addEventListener('error', () => { openingError.hidden = false; });
+openingVideo.addEventListener('ended', finishIntro);
+document.querySelector('#opening-skip').onclick = finishIntro;
+if (!hasChallenge && !cheese.hidden) {
+  gameScreen.hidden = true;
+  openingIntro.hidden = false;
+}
+
 showStats();
 updateBenchmark();
 showDifficulty();
