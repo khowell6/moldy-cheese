@@ -48,7 +48,7 @@
 <p id="escape-title" hidden></p><button id="rescue-sister" type="button" hidden>Fine, I’ll go back</button>
 <button id="share-escape" type="button" hidden>Challenge someone</button>
 <p id="escape-share-status" aria-live="polite" hidden></p>
-<div id="audio-controls"><button id="sound" type="button" aria-pressed="true">Sound on</button><button id="test-sound" type="button">Test sound</button></div>
+<div id="audio-controls"><button id="sound" type="button" aria-pressed="true">Sound on</button></div>
 <div id="shared-scoreboard"></div></main>
 <script src="./score-ui.js"></script><script>
 
@@ -60,10 +60,6 @@ sound.onclick = () => {
   sound.textContent = muted ? 'Sound off' : 'Sound on';
   sound.setAttribute('aria-pressed', String(!muted));
   if (!muted) playSound('pop');
-};
-document.querySelector('#test-sound').onclick = () => {
-  if (muted) sound.onclick();
-  else playSound('pop');
 };
 const effects = {
   clue: [[392, 0, .12], [494, .12, .12], [587, .24, .15]],
