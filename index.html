@@ -41,19 +41,17 @@
 #hall-obstacle{left:92%}
 #difficulty-picker{border:1px solid #80599a;border-radius:12px;margin:12px 0;padding:10px 12px;color:#fff4db}
 .difficulty-options{display:flex;gap:8px;flex-wrap:wrap}
-.difficulty-options label{flex:1;min-width:80px;padding:9px;background:#412950;border-radius:8px;cursor:pointer}
-.difficulty-options label:has(input:checked){background:#ffd066;color:#382047}
-#difficulty-description{margin:8px 0 0;font-size:.9rem}
+.difficulty-options button{flex:1;min-width:80px;margin:0}
 </style>
 <main>
 <nav hidden aria-label="Choose a gift"><button aria-pressed="true" data-game="psych">Wait for iiiit…</button><button aria-pressed="false" data-game="cheese">Moldy Cheese</button></nav>
 <section id="psych" hidden aria-label="Wait for iiiit"><p id="quote" aria-live="polite">Tap for a line.</p><button id="sense">I’M SENSING SOMETHING…</button></section>
+<fieldset id="difficulty-picker" hidden><legend>Choose a difficulty to start</legend><div class="difficulty-options">
+<button type="button" data-difficulty="easy">Easy</button>
+<button type="button" data-difficulty="medium">Medium</button>
+<button type="button" data-difficulty="hard">Hard</button>
+</div></fieldset>
 <section id="cheese" aria-label="Escape the Moldy Cheese"><div id="cheese-sprite" aria-hidden="true"><div class="slice"></div></div><div id="hall-runner" hidden aria-hidden="true">🏃</div><div id="hall-obstacle" hidden aria-hidden="true"></div><p id="status" aria-live="polite">You have to pee. Chris has other plans.</p><button id="run">OPEN THE DOOR</button></section>
-<fieldset id="difficulty-picker"><legend>Difficulty</legend><div class="difficulty-options">
-<label><input type="radio" name="difficulty" value="easy"> Easy</label>
-<label><input type="radio" name="difficulty" value="medium" checked> Medium</label>
-<label><input type="radio" name="difficulty" value="hard"> Hard</label>
-</div><p id="difficulty-description" aria-live="polite">The original Hallway Dash timing.</p></fieldset>
 <button id="call-mom" type="button" hidden>MOM!</button><p id="mom-status" aria-live="polite" hidden></p><p id="escape-stats" aria-live="polite" hidden></p>
 <p id="cheese-benchmark" hidden></p>
 <div id="chris-cameo" hidden><img src="./chris.webp?v=4" alt="Pixel-art Chris peeking around the doorframe"><p><strong>Chris:</strong> “It wasn’t even that moldy.”</p></div>
@@ -179,18 +177,18 @@ const difficulties={
 const requestedDifficulty=params.get('difficulty');
 let difficulty=newHallway&&hasChallenge&&Object.hasOwn(difficulties,requestedDifficulty)?requestedDifficulty:'medium';
 const difficultyPicker=document.querySelector('#difficulty-picker');
-const difficultyDescription=document.querySelector('#difficulty-description');
 function showDifficulty(){
  difficultyPicker.hidden=cheese.hidden||hasChallenge;
+ run.hidden=!difficultyPicker.hidden;
 }
-difficultyPicker.onchange=event=>{
- const value=event.target.value;
- if(Object.hasOwn(difficulties,value))difficultyDescription.textContent=difficulties[value].description;
-};
-function chooseDifficulty(){
- if(!hasChallenge) difficulty=difficultyPicker.querySelector('input:checked')?.value??'medium';
- difficultyPicker.hidden=true;
-}
+difficultyPicker.querySelectorAll('button').forEach(button=>{
+ button.onclick=()=>{
+  if(difficultyPicker.hidden) return;
+  difficulty=button.dataset.difficulty;
+  run.onclick();
+  run.focus();
+ };
+});
 function currentBoard(){return newHallway?difficulties[difficulty].board:'Escape';}
 
 const clearWindows = timing === '2' ? [[650, 780], [330, 410], [205, 275]] : [[540, 670], [285, 365], [195, 240]];
@@ -209,7 +207,17 @@ const stats = document.querySelector('#escape-stats');
 const escapeTitle = document.querySelector('#escape-title');
 const rescue = document.querySelector('#rescue-sister');
 const replayEscape = document.querySelector('#replay-escape');
-replayEscape.onclick = () => run.onclick();
+replayEscape.onclick = () => {
+  if (hasChallenge) {
+    run.onclick();
+    return;
+  }
+  hideEscapeShare();
+  status.textContent = 'You have to pee. Chris has other plans.';
+  document.querySelector('#escape-stats').hidden = true;
+  showDifficulty();
+  difficultyPicker.querySelector('button').focus();
+};
 let rescuing = false;
 function recordTitle() {
   if (momUsed) return 'Mom’s Favorite';
@@ -414,7 +422,6 @@ run.onclick = () => {
     run.textContent = 'PLAY AGAIN';
     run.hidden = true;
     replayEscape.hidden = false;
-    showDifficulty();
     shareEscape.hidden = false;
     if (clear) {
       playSound('win');
@@ -453,7 +460,6 @@ run.onclick = () => {
       run.textContent = 'PLAY AGAIN';
     run.hidden = true;
     replayEscape.hidden = false;
-    showDifficulty();
       if (!personalBest || activeMs < personalBest) {
         personalBest = activeMs;
         try { localStorage.setItem(recordKey(), String(personalBest)); } catch {}
@@ -487,7 +493,7 @@ run.onclick = () => {
     resetMom();
   }
   if (attempts===0) {
-    chooseDifficulty();
+    difficultyPicker.hidden=true;
     personalBest=0;
     try { personalBest=Number(localStorage.getItem(recordKey()))||0; } catch {}
   }
