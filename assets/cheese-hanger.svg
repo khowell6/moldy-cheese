@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 320" fill="none">
+  <defs>
+    <linearGradient id="wire" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f0e6"/>
+      <stop offset="0.45" stop-color="#c5c0b4"/>
+      <stop offset="1" stop-color="#8b8680"/>
+    </linearGradient>
+    <linearGradient id="cheese" x1=".15" y1=".05" x2=".9" y2="1">
+      <stop offset="0" stop-color="#ffe27a"/>
+      <stop offset=".35" stop-color="#f0b43a"/>
+      <stop offset="1" stop-color="#d4891c"/>
+    </linearGradient>
+    <radialGradient id="hole" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#6a3a12"/>
+      <stop offset="1" stop-color="#4a2a10"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="2" dy="5" stdDeviation="2.5" flood-color="#1a0a10" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  <!-- hook -->
+  <path d="M110 10c1-1 24-3 26 20c1 16-16 18-20 28" stroke="#2a1610" stroke-width="11" stroke-linecap="round"/>
+  <path d="M110 10c1-1 24-3 26 20c1 16-16 18-20 28" stroke="url(#wire)" stroke-width="6.5" stroke-linecap="round"/>
+  <!-- hanger triangle wire -->
+  <path d="M110 62 L36 168 H184 Z" stroke="#2a1610" stroke-width="11" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+  <path d="M110 62 L36 168 H184 Z" stroke="url(#wire)" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+  <!-- cheese wedge / cube hanging in the hanger -->
+  <g filter="url(#soft)">
+    <path d="M62 128 h96 l12 22 v70 c0 10-8 18-18 18 H72 c-12 0-20-8-20-20 v-68 z" fill="#2a1610"/>
+    <path d="M66 132 h88 l10 20 v66 c0 8-6 15-15 15 H76 c-10 0-16-6-16-17 v-64 z" fill="url(#cheese)" stroke="#3a2214" stroke-width="3"/>
+    <!-- highlight -->
+    <path d="M76 142c18-8 48-8 72 2" stroke="#fff3b0" stroke-width="5" stroke-linecap="round" opacity=".45"/>
+    <!-- holes -->
+    <ellipse cx="92" cy="168" rx="11" ry="10" fill="url(#hole)"/>
+    <ellipse cx="128" cy="158" rx="8" ry="7.5" fill="url(#hole)"/>
+    <ellipse cx="118" cy="196" rx="13" ry="11" fill="url(#hole)"/>
+    <ellipse cx="86" cy="208" rx="7" ry="6.5" fill="url(#hole)"/>
+    <ellipse cx="146" cy="188" rx="6" ry="5.5" fill="url(#hole)"/>
+    <!-- mold -->
+    <ellipse cx="100" cy="152" rx="9" ry="7" fill="#3d6a32" opacity=".95"/>
+    <ellipse cx="97" cy="150" rx="4" ry="3" fill="#7da34a"/>
+    <ellipse cx="138" cy="172" rx="10" ry="8" fill="#2f5a38"/>
+    <ellipse cx="136" cy="170" rx="4" ry="3.2" fill="#6f9a48"/>
+    <ellipse cx="80" cy="186" rx="7" ry="6" fill="#4a6e2e"/>
+    <ellipse cx="150" cy="210" rx="6" ry="5" fill="#355a2c"/>
+  </g>
+  <!-- drip -->
+  <ellipse cx="118" cy="248" rx="3.2" ry="5.5" fill="#f7f0d8" stroke="#3a2214" stroke-width="1.2"/>
+  <ellipse cx="118" cy="262" rx="2.2" ry="3.2" fill="#f7f0d8" stroke="#3a2214" stroke-width="1"/>
+</svg>
