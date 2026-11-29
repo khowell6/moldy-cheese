@@ -85,7 +85,7 @@ section{
 #cheese.hall-active{background-image:none;background-color:#1a0f18}
 
 #sprint-scene{position:absolute;inset:0;z-index:1;overflow:hidden}
-#sprint-scene img,#sprint-scene video{
+#sprint-scene img{
   width:100%;height:100%;display:block;object-fit:cover;
   transform:scale(var(--sprint-zoom,1));transform-origin:50% 15%;
   transition:transform 180ms ease-out;
@@ -96,9 +96,6 @@ section{
   font-weight:750;font-size:clamp(14px,4cqw,20px);
 }
 #sprint-clock{display:block;width:100%;height:8px;accent-color:#ffd066}
-#sprint-scene video[hidden]{display:none}
-#sprint-scene video:not([hidden]) + img{visibility:hidden}
-#sprint-scene video{position:absolute;inset:0}
 @media(prefers-reduced-motion:reduce){
   #sprint-scene img{transform:none;transition:none}
 }
@@ -416,8 +413,7 @@ section{
 <section id="cheese" class="attract" aria-label="Escape the Moldy Cheese">
   <div id="chase-scene"><img id="chase-anim" src="assets/chase.webp" alt="Kids running down a haunted hallway, chased by a grinning man swinging moldy cheese on a hanger" width="560" height="304"></div>
   <div id="sprint-scene" hidden>
-    <video id="sprint-video" src="assets/sprint-chase.mp4" muted playsinline loop preload="metadata" hidden aria-hidden="true"></video>
-    <img src="assets/sprint-hallway.webp" alt="Chris chases the kids down the hallway with moldy cheese on a hanger">
+    <img id="sprint-art" src="assets/sprint-hallway.webp" alt="Chris chases the kids down the hallway with moldy cheese on a hanger">
   </div>
   <div id="sprint-hud" hidden>
     <span id="sprint-distance"></span>
@@ -812,21 +808,18 @@ function startHall(now){
   hallFrame=requestAnimationFrame(hallTick);
 }
 const sprintScene = document.querySelector('#sprint-scene');
-const sprintVideo = document.querySelector('#sprint-video');
+const sprintArt = document.querySelector('#sprint-art');
 const sprintMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-function syncSprintVideo() {
-  if (!sprintActive || sprintMotion?.matches) {
-    sprintVideo.pause();
-    sprintVideo.hidden = true;
-    return;
-  }
-  sprintVideo.play().catch(() => { sprintVideo.hidden = true; });
+const sprintPoster = 'assets/sprint-hallway.webp';
+const sprintAnimation = 'assets/sprint-chase-motion.webp';
+function syncSprintArt() {
+  const source = sprintActive && !sprintMotion?.matches ? sprintAnimation : sprintPoster;
+  if (sprintArt.getAttribute('src') !== source) sprintArt.src = source;
 }
-sprintVideo.addEventListener('playing', () => {
-  if (sprintActive && !sprintMotion?.matches) sprintVideo.hidden = false;
+sprintArt.addEventListener('error', () => {
+  if (sprintArt.getAttribute('src') === sprintAnimation) sprintArt.src = sprintPoster;
 });
-sprintVideo.addEventListener('error', () => { sprintVideo.hidden = true; });
-sprintMotion?.addEventListener?.('change', syncSprintVideo);
+sprintMotion?.addEventListener?.('change', syncSprintArt);
 const sprintHud = document.querySelector('#sprint-hud');
 const sprintDistance = document.querySelector('#sprint-distance');
 const sprintClock = document.querySelector('#sprint-clock');
@@ -841,8 +834,7 @@ function updateSprintDistance() {
 }
 function startSprint(now) {
   sprintActive = true;
-  if (sprintVideo.readyState > 0) sprintVideo.currentTime = 0;
-  syncSprintVideo();
+  syncSprintArt();
   stepsLeft = sprintSteps;
   sprintDeadline = now + difficulties[difficulty].sprintTime;
   sprintHud.hidden = false;
@@ -875,7 +867,7 @@ function finishSprint(now, escaped) {
 function stop() {
   if (sprintActive) {
     sprintActive = false;
-    syncSprintVideo();
+    syncSprintArt();
     cancelAnimationFrame(sprintFrame);
     sprintHud.hidden = true;
   }
