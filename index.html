@@ -405,8 +405,9 @@ section{
   display:block;width:100%;height:min(65vh,32rem);height:min(65dvh,32rem);
   object-fit:contain;background:#100818;border-radius:12px;
 }
-#opening-actions{display:flex;gap:8px;margin-top:12px}
+#opening-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 #opening-actions button{flex:1}
+#opening-actions button[hidden]{display:none}
 #opening-intro[hidden],#game-screen[hidden]{display:none}
 </style>
 <main>
@@ -414,10 +415,11 @@ section{
 <section id="psych" hidden aria-label="Wait for iiiit"><p id="quote" aria-live="polite">Tap for a line.</p><button id="sense">I’M SENSING SOMETHING…</button></section>
 <div id="title-card"><h1>Escape the Moldy Cheese</h1></div>
 <div id="opening-intro" hidden>
-  <video id="opening-video" src="assets/opening-cutscene.mp4" poster="assets/opening-poster.webp" preload="none" playsinline controls aria-label="Opening cutscene"></video>
+  <video id="opening-video" src="assets/opening-cutscene.mp4" poster="assets/opening-poster.webp" preload="none" muted playsinline controls aria-label="Opening cutscene"></video>
   <p id="opening-error" role="status" hidden>The intro couldn’t load. You can skip to the game.</p>
   <div id="opening-actions">
-    <button id="opening-play" type="button">Play Intro</button>
+    <button id="opening-play" type="button" hidden>Play Intro</button>
+    <button id="opening-sound" type="button">Turn Sound On</button>
     <button id="opening-skip" type="button">Skip Intro</button>
   </div>
 </div>
@@ -469,6 +471,11 @@ section{
   <video id="bedroom-video" src="assets/bedroom-clear.mp4" preload="none" playsinline controls aria-label="Bedroom escape cutscene"></video>
   <button id="bedroom-play" type="button" hidden>Play Cutscene</button>
   <button id="bedroom-continue" type="button" autofocus>Skip Cutscene</button>
+</dialog>
+<dialog class="cutscene" id="ending-scene" aria-label="Game complete">
+  <video id="ending-video" src="assets/ending-cutscene.mp4" preload="none" playsinline controls aria-label="Ending cutscene"></video>
+  <button id="ending-play" type="button" hidden>Play Cutscene</button>
+  <button id="ending-continue" type="button" autofocus>Skip Cutscene</button>
 </dialog>
 </main>
 <script src="./score-ui.js"></script>
@@ -675,43 +682,46 @@ quitScene.addEventListener('close', () => {
   (difficultyPicker.hidden ? run : difficultyPicker.querySelector('[data-difficulty]')).focus();
 });
 
-const bedroomScene = document.querySelector('#bedroom-scene');
-const bedroomVideo = document.querySelector('#bedroom-video');
-const bedroomContinue = document.querySelector('#bedroom-continue');
+function setupCutscene(id, focusAfter) {
+  const scene = document.querySelector('#'+id+'-scene');
+  const video = document.querySelector('#'+id+'-video');
+  const play = document.querySelector('#'+id+'-play');
+  const skip = document.querySelector('#'+id+'-continue');
 
-const bedroomPlay = document.querySelector('#bedroom-play');
-function playBedroomVideo() {
-  bedroomVideo.play().catch(() => {
-    if (!bedroomScene.open) return;
-    bedroomPlay.hidden = Boolean(bedroomVideo.error);
-    bedroomContinue.textContent = bedroomVideo.error ? 'Continue' : 'Skip Cutscene';
-    if (!bedroomPlay.hidden) bedroomPlay.focus();
+  function playVideo() {
+    video.play().catch(() => {
+      if (!scene.open || video.error) return;
+      play.hidden = false;
+      play.focus();
+    });
+  }
+  play.onclick = playVideo;
+  skip.onclick = () => scene.close();
+  video.addEventListener('playing', () => {
+    if (document.activeElement === play) skip.focus();
+    play.hidden = true;
   });
-}
-bedroomPlay.onclick = playBedroomVideo;
-bedroomVideo.addEventListener('playing', () => {
-  if (document.activeElement === bedroomPlay) bedroomContinue.focus();
-  bedroomPlay.hidden = true;
-});
+  video.addEventListener('ended', () => scene.close());
+  video.addEventListener('error', () => {
+    play.hidden = true;
+    skip.textContent = 'Continue';
+  });
+  scene.addEventListener('close', () => {
+    video.pause();
+    focusAfter().focus();
+  });
 
-function showBedroomCutscene() {
-  bedroomPlay.hidden = true;
-  bedroomContinue.textContent = 'Skip Cutscene';
-  bedroomVideo.muted = muted;
-  bedroomVideo.currentTime = 0;
-  bedroomScene.showModal();
-  playBedroomVideo();
+  return () => {
+    play.hidden = true;
+    skip.textContent = video.error ? 'Continue' : 'Skip Cutscene';
+    video.muted = muted;
+    video.currentTime = 0;
+    scene.showModal();
+    if (!video.error) playVideo();
+  };
 }
-bedroomVideo.addEventListener('ended', () => bedroomScene.close());
-bedroomVideo.addEventListener('error', () => {
-  bedroomPlay.hidden = true;
-  bedroomContinue.textContent = 'Continue';
-});
-bedroomContinue.onclick = () => bedroomScene.close();
-bedroomScene.addEventListener('close', () => {
-  bedroomVideo.pause();
-  run.focus();
-});
+const showBedroomCutscene = setupCutscene('bedroom', () => run);
+const showEndingCutscene = setupCutscene('ending', () => rescue);
 
 function currentBoard(){return newHallway ? difficulties[difficulty].board : 'Escape';}
 
@@ -1078,7 +1088,6 @@ run.onclick = () => {
       run.textContent = 'NEXT LEVEL';
       if (levelIndex === 1) showBedroomCutscene();
     } else {
-      playSound('win');
       levelIndex = 0;
       status.textContent = 'You escaped! Your sister is still in there.';
       run.textContent = 'PLAY AGAIN';
@@ -1105,6 +1114,7 @@ run.onclick = () => {
         benchmark.textContent = margin > 0 ? 'You beat the challenge!' : margin < 0 ? 'Your challenger wins this round.' : 'Challenge tied!';
       }
       shareEscape.hidden = false;
+      showEndingCutscene();
     }
     return;
   }
@@ -1170,6 +1180,7 @@ const openingIntro = document.querySelector('#opening-intro');
 const openingVideo = document.querySelector('#opening-video');
 const openingError = document.querySelector('#opening-error');
 const openingPlay = document.querySelector('#opening-play');
+const openingSound = document.querySelector('#opening-sound');
 const gameScreen = document.querySelector('#game-screen');
 function finishIntro() {
   openingVideo.pause();
@@ -1177,17 +1188,26 @@ function finishIntro() {
   gameScreen.hidden = false;
   difficultyPicker.querySelector('[data-difficulty]').focus();
 }
-openingPlay.onclick = () => {
+function playIntro() {
   openingVideo.play().catch(() => {
     if (openingVideo.error) openingError.hidden = false;
+    else openingPlay.hidden = false;
   });
-};
+}
+openingPlay.onclick = playIntro;
+openingSound.onclick = () => { openingVideo.muted = !openingVideo.muted; };
+openingVideo.addEventListener('volumechange', () => {
+  openingSound.textContent = openingVideo.muted ? 'Turn Sound On' : 'Turn Sound Off';
+});
+openingVideo.addEventListener('playing', () => { openingPlay.hidden = true; });
 openingVideo.addEventListener('error', () => { openingError.hidden = false; });
 openingVideo.addEventListener('ended', finishIntro);
 document.querySelector('#opening-skip').onclick = finishIntro;
 if (!hasChallenge && !cheese.hidden) {
   gameScreen.hidden = true;
   openingIntro.hidden = false;
+  openingVideo.muted = true;
+  playIntro();
 }
 
 showStats();
