@@ -44,8 +44,9 @@
 <button id="share-escape" type="button" hidden>Challenge someone</button>
 <p id="escape-share-status" aria-live="polite" hidden></p>
 <div id="audio-controls"><button id="sound" type="button" aria-pressed="true">Sound on</button></div>
-</main>
-<script>
+<div id="shared-scoreboard"></div></main>
+<script src="./score-ui.js">sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',[['Escape','Escape']]);
+</script><script>
 
 const sound = document.querySelector('#sound');
 let muted = false;
@@ -312,6 +313,7 @@ run.onclick = () => {
         personalBest = activeMs;
         try { localStorage.setItem(recordKey, String(personalBest)); } catch {}
       }
+ sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',[['Escape','Escape']],[{mode:'Escape',points:attempts,ms:Math.round(activeMs)}]);
       showStats(true);
       cameo.querySelector('p').textContent = 'Chris: “It wasn’t even that moldy.”';
       cameo.hidden = false;
@@ -331,6 +333,7 @@ run.onclick = () => {
     return;
   }
   hideEscapeShare();
+  sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',[['Escape','Escape']]);
   if (run.textContent === 'PLAY AGAIN') {
     attempts = 0;
     activeMs = 0;
@@ -355,6 +358,7 @@ run.onclick = () => {
 tabs.forEach(tab => tab.onclick = () => {
   stop();
   hideEscapeShare();
+  sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',[['Escape','Escape']]);
   rescuing = false;
   levelIndex = 0;
   cheese.classList.remove('clear', 'left-direction');
