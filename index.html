@@ -364,7 +364,7 @@ section{
 .difficulty-options{display:flex;gap:8px;flex-wrap:wrap}
 .difficulty-options button{flex:1;min-width:80px;margin:0;background:#ffd066;color:#2a1028}
 
-#audio-controls{display:flex;justify-content:flex-end;margin-top:10px}
+#audio-controls{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 #sound{font-size:.9rem;padding:8px 14px;background:#412950}
 
 #escape-stats{margin:10px 3px;color:#ffeaca;font-size:.95rem}
@@ -400,6 +400,18 @@ section{
   #cheese-sprite{transition:none}
 }
 
+#quit-game,#quit-during-game{background:#5a2c6c;color:#fff}
+#quit-scene{
+  width:min(94vw,28rem);max-height:94vh;max-height:94dvh;
+  margin:auto;padding:12px;border:2px solid #80599a;border-radius:16px;
+  background:#230f28;color:#fff1c9;text-align:center;
+}
+#quit-scene::backdrop{background:#100818e8}
+#quit-scene video{
+  display:block;width:100%;height:min(72vh,36rem);height:min(72dvh,36rem);
+  object-fit:contain;background:#100818;border-radius:8px;
+}
+#quit-back{margin-top:10px;width:100%}
 </style>
 <main>
 <nav hidden aria-label="Choose a gift"><button aria-pressed="true" data-game="psych">Wait for iiiit…</button><button aria-pressed="false" data-game="cheese">Moldy Cheese</button></nav>
@@ -409,6 +421,7 @@ section{
 <button type="button" data-difficulty="easy">Easy</button>
 <button type="button" data-difficulty="medium">Medium</button>
 <button type="button" data-difficulty="hard">Hard</button>
+<button id="quit-game" type="button">Quit</button>
 </div></fieldset>
 <section id="cheese" class="attract" aria-label="Escape the Moldy Cheese">
   <div id="chase-scene"><img id="chase-anim" src="assets/chase.webp" alt="Kids running down a haunted hallway, chased by a grinning man swinging moldy cheese on a hanger" width="560" height="304"></div>
@@ -439,8 +452,13 @@ section{
 <button id="replay-escape" type="button" hidden>Play Again</button>
 <button id="share-escape" type="button" hidden>Challenge someone</button>
 <p id="escape-share-status" aria-live="polite" hidden></p>
-<div id="audio-controls"><button id="sound" type="button" aria-pressed="true">Sound on</button></div>
+<div id="audio-controls"><button id="quit-during-game" type="button" hidden>Quit</button><button id="sound" type="button" aria-pressed="true">Sound on</button></div>
 <div id="shared-scoreboard"></div>
+<dialog id="quit-scene" aria-label="Quit cutscene">
+  <video id="quit-video" src="assets/quit-cutscene.mp4" preload="none" playsinline controls aria-label="Quit cutscene"></video>
+  <p id="quit-error" role="status" hidden>The cutscene couldn’t load.</p>
+  <button id="quit-back" type="button" autofocus>Back to Menu</button>
+</dialog>
 </main>
 <script src="./score-ui.js"></script>
 <script>
@@ -586,6 +604,7 @@ function showBubble(text, ms = 1300) {
 }
 function syncScene() {
   const attractMode = !difficultyPicker.hidden;
+  quitDuringGame.hidden = cheese.hidden || attractMode;
   cheese.classList.toggle('attract', attractMode);
   if (titleCard) titleCard.hidden = false;
   const showChase = attractMode || hallActive;
@@ -608,7 +627,7 @@ function showDifficulty(){
  run.hidden=!difficultyPicker.hidden;
  syncScene();
 }
-difficultyPicker.querySelectorAll('button').forEach(button=>{
+difficultyPicker.querySelectorAll('[data-difficulty]').forEach(button=>{
  button.onclick=()=>{
   if(difficultyPicker.hidden) return;
   difficulty=button.dataset.difficulty;
@@ -616,6 +635,35 @@ difficultyPicker.querySelectorAll('button').forEach(button=>{
   run.focus();
  };
 });
+const quitButton = document.querySelector('#quit-game');
+const quitDuringGame = document.querySelector('#quit-during-game');
+const quitScene = document.querySelector('#quit-scene');
+const quitVideo = document.querySelector('#quit-video');
+const quitError = document.querySelector('#quit-error');
+
+function openQuitScene() {
+  resetRun();
+  if (!hasChallenge) seed = newSeed();
+  showStats();
+  updateBenchmark();
+  showDifficulty();
+  quitError.hidden = true;
+  quitVideo.muted = muted;
+  quitVideo.currentTime = 0;
+  quitScene.showModal();
+  quitVideo.play().catch(() => {
+    if (quitVideo.error) quitError.hidden = false;
+  });
+}
+quitButton.onclick = openQuitScene;
+quitDuringGame.onclick = openQuitScene;
+quitVideo.addEventListener('error', () => { quitError.hidden = false; });
+document.querySelector('#quit-back').onclick = () => quitScene.close();
+quitScene.addEventListener('close', () => {
+  quitVideo.pause();
+  (difficultyPicker.hidden ? run : difficultyPicker.querySelector('[data-difficulty]')).focus();
+});
+
 function currentBoard(){return newHallway ? difficulties[difficulty].board : 'Escape';}
 
 const clearWindows = timing === '2' ? [[650, 780], [330, 410], [205, 275]] : [[540, 670], [285, 365], [195, 240]];
@@ -1046,10 +1094,12 @@ run.onclick = () => {
   run.textContent = 'MAKE A RUN FOR IT';
   swing(false);
 };
-tabs.forEach(tab => tab.onclick = () => {
+function resetRun() {
   stop();
   hideEscapeShare();
-  sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards);
+  clearTimeout(bubbleTimer);
+  bubble.hidden = true;
+  bubble.classList.remove('pop');
   rescuing = false;
   levelIndex = 0;
   cheese.classList.remove('clear', 'left-direction');
@@ -1060,6 +1110,10 @@ tabs.forEach(tab => tab.onclick = () => {
   activeMs = 0;
   run.textContent = 'OPEN THE DOOR';
   status.textContent = 'You have to pee. Chris has other plans.';
+}
+tabs.forEach(tab => tab.onclick = () => {
+  resetRun();
+  sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards);
   tabs.forEach(item => item.setAttribute('aria-pressed', item === tab));
   games.forEach(game => game.hidden = game.id !== tab.dataset.game);
   showStats();
