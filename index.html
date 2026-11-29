@@ -32,20 +32,33 @@
 #call-mom{margin:10px 0 0;background:#ffd066;color:#382047}
 #mom-status{margin:8px 0;color:#ffeaca}
 @media(prefers-reduced-motion:reduce){#cheese-sprite{transition:none}#cheese.fake-out .slice,#chris-cameo img{animation:none}}
-#escape-title{font-weight:800;color:#ffd066}#rescue-sister{margin:6px 6px 6px 0}
+#escape-title{font-weight:800;color:#ffd066}#rescue-sister{display:block;width:100%;min-height:56px;margin:12px 0 8px;background:#ffd066;color:#382047;font-size:1.15rem}
+#replay-escape,#share-escape{margin:4px 6px 8px 0;background:#412950;color:#fff}
+#rescue-sister[hidden],#replay-escape[hidden],#run[hidden]{display:none}
 #cheese.hall-active #cheese-sprite{display:none}
 #hall-runner,#hall-obstacle{position:absolute;bottom:25%;font-size:clamp(24px,8cqw,52px);pointer-events:none;line-height:1;transform:translateX(-50%)}
 #hall-runner{left:22%}
 #hall-obstacle{left:92%}
+#difficulty-picker{border:1px solid #80599a;border-radius:12px;margin:12px 0;padding:10px 12px;color:#fff4db}
+.difficulty-options{display:flex;gap:8px;flex-wrap:wrap}
+.difficulty-options label{flex:1;min-width:80px;padding:9px;background:#412950;border-radius:8px;cursor:pointer}
+.difficulty-options label:has(input:checked){background:#ffd066;color:#382047}
+#difficulty-description{margin:8px 0 0;font-size:.9rem}
 </style>
 <main>
 <nav hidden aria-label="Choose a gift"><button aria-pressed="true" data-game="psych">Wait for iiiit…</button><button aria-pressed="false" data-game="cheese">Moldy Cheese</button></nav>
 <section id="psych" hidden aria-label="Wait for iiiit"><p id="quote" aria-live="polite">Tap for a line.</p><button id="sense">I’M SENSING SOMETHING…</button></section>
 <section id="cheese" aria-label="Escape the Moldy Cheese"><div id="cheese-sprite" aria-hidden="true"><div class="slice"></div></div><div id="hall-runner" hidden aria-hidden="true">🏃</div><div id="hall-obstacle" hidden aria-hidden="true"></div><p id="status" aria-live="polite">You have to pee. Chris has other plans.</p><button id="run">OPEN THE DOOR</button></section>
+<fieldset id="difficulty-picker"><legend>Difficulty</legend><div class="difficulty-options">
+<label><input type="radio" name="difficulty" value="easy"> Easy</label>
+<label><input type="radio" name="difficulty" value="medium" checked> Medium</label>
+<label><input type="radio" name="difficulty" value="hard"> Hard</label>
+</div><p id="difficulty-description" aria-live="polite">The original Hallway Dash timing.</p></fieldset>
 <button id="call-mom" type="button" hidden>MOM!</button><p id="mom-status" aria-live="polite" hidden></p><p id="escape-stats" aria-live="polite" hidden></p>
 <p id="cheese-benchmark" hidden></p>
 <div id="chris-cameo" hidden><img src="./chris.webp?v=4" alt="Pixel-art Chris peeking around the doorframe"><p><strong>Chris:</strong> “It wasn’t even that moldy.”</p></div>
-<p id="escape-title" hidden></p><button id="rescue-sister" type="button" hidden>Fine, I’ll go back</button>
+<p id="escape-title" hidden></p><button id="rescue-sister" type="button" hidden>Rescue Your Sister</button>
+<button id="replay-escape" type="button" hidden>Play Again</button>
 <button id="share-escape" type="button" hidden>Challenge someone</button>
 <p id="escape-share-status" aria-live="polite" hidden></p>
 <div id="audio-controls"><button id="sound" type="button" aria-pressed="true">Sound on</button></div>
@@ -158,6 +171,28 @@ const hasChallenge = Number.isInteger(incomingSeed) && incomingSeed > 0 && incom
   && Number.isSafeInteger(targetMs) && targetMs > 0;
 const timing = hasChallenge ? params.get('timing') : '4';
 const newHallway = timing === '4';
+const difficulties={
+ easy:{label:'Easy',description:'Longer door openings and slower obstacles.',door:1.5,hall:1.25,jump:65,board:'Hallway Dash Easy'},
+ medium:{label:'Medium',description:'The original Hallway Dash timing.',door:1,hall:1,jump:90,board:'Hallway Dash'},
+ hard:{label:'Hard',description:'Shorter openings and faster obstacles. Time your jumps closer.',door:.82,hall:.85,jump:130,board:'Hallway Dash Hard'}
+};
+const requestedDifficulty=params.get('difficulty');
+let difficulty=newHallway&&hasChallenge&&Object.hasOwn(difficulties,requestedDifficulty)?requestedDifficulty:'medium';
+const difficultyPicker=document.querySelector('#difficulty-picker');
+const difficultyDescription=document.querySelector('#difficulty-description');
+function showDifficulty(){
+ difficultyPicker.hidden=cheese.hidden||hasChallenge;
+}
+difficultyPicker.onchange=event=>{
+ const value=event.target.value;
+ if(Object.hasOwn(difficulties,value))difficultyDescription.textContent=difficulties[value].description;
+};
+function chooseDifficulty(){
+ if(!hasChallenge) difficulty=difficultyPicker.querySelector('input:checked')?.value??'medium';
+ difficultyPicker.hidden=true;
+}
+function currentBoard(){return newHallway?difficulties[difficulty].board:'Escape';}
+
 const clearWindows = timing === '2' ? [[650, 780], [330, 410], [205, 275]] : [[540, 670], [285, 365], [195, 240]];
 const newSeed = () => 1 + Math.floor(Math.random() * 2147483646);
 let seed = hasChallenge ? incomingSeed : newSeed();
@@ -168,11 +203,13 @@ function swingRandom() {
 }
 function updateBenchmark() {
   benchmark.hidden = cheese.hidden || !hasChallenge;
-  benchmark.textContent = hasChallenge ? 'To beat: '+targetAttempts+' attempts · '+(targetMs/1000).toFixed(1)+' s' : '';
+  benchmark.textContent = hasChallenge ? 'To beat: '+(newHallway?difficulties[difficulty].label+' · ':'')+targetAttempts+' attempts · '+(targetMs/1000).toFixed(1)+' s' : '';
 }
 const stats = document.querySelector('#escape-stats');
 const escapeTitle = document.querySelector('#escape-title');
 const rescue = document.querySelector('#rescue-sister');
+const replayEscape = document.querySelector('#replay-escape');
+replayEscape.onclick = () => run.onclick();
 let rescuing = false;
 function recordTitle() {
   if (momUsed) return 'Mom’s Favorite';
@@ -181,6 +218,9 @@ function recordTitle() {
 }
 rescue.onclick = () => {
   rescuing = true;
+  difficultyPicker.hidden = true;
+  run.hidden = false;
+  replayEscape.hidden = true;
   levelIndex = 1;
   cheese.dataset.level = '1';
   swingState = (seed + 2027) % 2147483646 + 1;
@@ -197,6 +237,8 @@ rescue.onclick = () => {
 const shareEscape = document.querySelector('#share-escape');
 const shareStatus = document.querySelector('#escape-share-status');
 function hideEscapeShare() {
+  run.hidden = false;
+  replayEscape.hidden = true;
   cameo.hidden = true;
   escapeTitle.hidden = true;
   rescue.hidden = true;
@@ -208,6 +250,7 @@ shareEscape.onclick = async () => {
   const gameUrl = new URL(location.href);
   gameUrl.search = new URLSearchParams({swing:seed,attempts,time:Math.round(activeMs)});
   if (['2','3','4'].includes(timing)) gameUrl.searchParams.set('timing', timing);
+  if (newHallway) gameUrl.searchParams.set('difficulty', difficulty);
   const attemptLabel = attempts === 1 ? 'attempt' : 'attempts';
   const message = '🧀 '+recordTitle()+'! I escaped the moldy cheese in '+(activeMs/1000).toFixed(1)+' seconds and '+attempts+' '+attemptLabel+(momUsed?' (with help from Mom)':'')+'. Your sister is still in there. Can you beat me? '+gameUrl;
   try {
@@ -224,9 +267,9 @@ shareEscape.onclick = async () => {
   if (!shareEscape.hidden) shareStatus.hidden = false;
 };
 
-const recordKey = newHallway ? 'family-arcade-cheese-hallway-best-v1' : 'family-arcade-cheese-best-v1';
+const recordKey = () => !newHallway ? 'family-arcade-cheese-best-v1' : 'family-arcade-cheese-hallway-best-v1'+(difficulty==='medium'?'':'-'+difficulty);
 let personalBest = 0;
-try { personalBest = Number(localStorage.getItem(recordKey)) || 0; } catch {}
+try { personalBest = Number(localStorage.getItem(recordKey())) || 0; } catch {}
 function showStats(finished = false) {
   stats.hidden = cheese.hidden || (!attempts && !personalBest);
   const best = personalBest ? 'Personal best: '+(personalBest/1000).toFixed(1)+' s' : '';
@@ -238,7 +281,7 @@ document.querySelector('#sense').onclick = () => {
   quote.textContent = lines[quoteIndex];
   quoteIndex = (quoteIndex + 1) % lines.length;
 };
-const cheeseBoards=[['Hallway Dash','Hallway Dash'],['Escape','Original escape']];
+const cheeseBoards=[['Hallway Dash','Medium'],['Hallway Dash Easy','Easy'],['Hallway Dash Hard','Hard'],['Escape','Original escape']];
 const runner=document.querySelector('#hall-runner');
 const obstacle=document.querySelector('#hall-obstacle');
 const obstacles=[
@@ -268,15 +311,17 @@ function nextObstacle(now){
 function hallTick(now){
   if(!hallActive)return;
   const next=obstacles[hallIndex];
-  const contactAt=approachStart+next.duration;
-  const travel=Math.min(1,(now-approachStart)/next.duration);
+  const duration=next.duration*difficulties[difficulty].hall;
+  const contactAt=approachStart+duration;
+  const travel=Math.min(1,(now-approachStart)/duration);
   obstacle.style.left=(92-70*travel)+'%';
   const progress=Math.min(1,(now-jumpStart)/jumpDuration);
   const height=90*progress*(1-progress);
   runner.style.transform='translate(-50%, -'+height+'cqw)';
   if(now>=contactAt){
     const age=contactAt-jumpStart;
-    if(age<90||age>jumpDuration-90){
+    const edge=difficulties[difficulty].jump;
+    if(age<edge||age>jumpDuration-edge){
       activeMs+=now-attemptStart;
       stop();
       playSound(hallIndex===0?'squeak':'caught');
@@ -325,6 +370,7 @@ function swing(isClear, directionLeft = isClear && swingRandom() < 0.5) {
   const [minimum, maximum] = !isClear ? [level.blockedMin, level.blockedMax]
     : ['2','3','4'].includes(timing) ? clearWindows[levelIndex] : [level.clearMin, level.clearMax];
   let delay = minimum + Math.floor(swingRandom() * (maximum - minimum + 1));
+  if (isClear && newHallway) delay=Math.round(delay*difficulties[difficulty].door);
   if (isClear && momPending && !rescuing) {
     momPending = false;
     delay += 450;
@@ -366,6 +412,9 @@ run.onclick = () => {
     stop();
     levelIndex = 0;
     run.textContent = 'PLAY AGAIN';
+    run.hidden = true;
+    replayEscape.hidden = false;
+    showDifficulty();
     shareEscape.hidden = false;
     if (clear) {
       playSound('win');
@@ -375,7 +424,7 @@ run.onclick = () => {
     } else {
       playSound('caught');
       status.textContent = 'The cheese got you. Your sister is still in there.';
-      rescue.textContent = 'Try the rescue again';
+      rescue.textContent = 'Retry Sister Rescue';
       rescue.hidden = false;
     }
     return;
@@ -402,15 +451,18 @@ run.onclick = () => {
       levelIndex = 0;
       status.textContent = 'You escaped! Your sister is still in there.';
       run.textContent = 'PLAY AGAIN';
+    run.hidden = true;
+    replayEscape.hidden = false;
+    showDifficulty();
       if (!personalBest || activeMs < personalBest) {
         personalBest = activeMs;
-        try { localStorage.setItem(recordKey, String(personalBest)); } catch {}
+        try { localStorage.setItem(recordKey(), String(personalBest)); } catch {}
       }
- sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards,[{mode:newHallway?'Hallway Dash':'Escape',points:attempts,ms:Math.round(activeMs)}]);
+ sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards,[{mode:currentBoard(),points:attempts,ms:Math.round(activeMs)}]);
       showStats(true);
       cameo.querySelector('p').textContent = 'Chris: “It wasn’t even that moldy.”';
       cameo.hidden = false;
-      rescue.textContent = 'Fine, I’ll go back';
+      rescue.textContent = 'Rescue Your Sister';
       rescue.hidden = false;
       escapeTitle.textContent = '🏅 '+recordTitle();
       escapeTitle.hidden = false;
@@ -433,6 +485,11 @@ run.onclick = () => {
     hallwayDash = 0;
     if (!hasChallenge) seed = newSeed();
     resetMom();
+  }
+  if (attempts===0) {
+    chooseDifficulty();
+    personalBest=0;
+    try { personalBest=Number(localStorage.getItem(recordKey()))||0; } catch {}
   }
   updateBenchmark();
   swingState = (seed + levelIndex * 1009 + hallwayDash * 313) % 2147483646 + 1;
@@ -467,8 +524,10 @@ tabs.forEach(tab => tab.onclick = () => {
   games.forEach(game => game.hidden = game.id !== tab.dataset.game);
   showStats();
   updateBenchmark();
+  showDifficulty();
 });
 showStats();
 updateBenchmark();
+showDifficulty();
 if (!cheese.hidden) sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards);
 </script></html>
