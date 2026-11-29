@@ -401,17 +401,17 @@ section{
 }
 
 #quit-game,#quit-during-game{background:#5a2c6c;color:#fff}
-#quit-scene{
+.cutscene{
   width:min(94vw,28rem);max-height:94vh;max-height:94dvh;
   margin:auto;padding:12px;border:2px solid #80599a;border-radius:16px;
   background:#230f28;color:#fff1c9;text-align:center;
 }
-#quit-scene::backdrop{background:#100818e8}
-#quit-scene video{
+.cutscene::backdrop{background:#100818e8}
+.cutscene video{
   display:block;width:100%;height:min(72vh,36rem);height:min(72dvh,36rem);
   object-fit:contain;background:#100818;border-radius:8px;
 }
-#quit-back{margin-top:10px;width:100%}
+.cutscene button{margin-top:10px;width:100%}
 </style>
 <main>
 <nav hidden aria-label="Choose a gift"><button aria-pressed="true" data-game="psych">Wait for iiiit…</button><button aria-pressed="false" data-game="cheese">Moldy Cheese</button></nav>
@@ -454,10 +454,14 @@ section{
 <p id="escape-share-status" aria-live="polite" hidden></p>
 <div id="audio-controls"><button id="quit-during-game" type="button" hidden>Quit</button><button id="sound" type="button" aria-pressed="true">Sound on</button></div>
 <div id="shared-scoreboard"></div>
-<dialog id="quit-scene" aria-label="Quit cutscene">
+<dialog class="cutscene" id="quit-scene" aria-label="Quit cutscene">
   <video id="quit-video" src="assets/quit-cutscene.mp4" preload="none" playsinline controls aria-label="Quit cutscene"></video>
   <p id="quit-error" role="status" hidden>The cutscene couldn’t load.</p>
   <button id="quit-back" type="button" autofocus>Back to Menu</button>
+</dialog>
+<dialog class="cutscene" id="bedroom-scene" aria-label="Bedroom door cleared">
+  <video id="bedroom-video" src="assets/bedroom-clear.mp4" preload="none" playsinline controls aria-label="Bedroom escape cutscene"></video>
+  <button id="bedroom-continue" type="button" autofocus>Skip Cutscene</button>
 </dialog>
 </main>
 <script src="./score-ui.js"></script>
@@ -662,6 +666,30 @@ document.querySelector('#quit-back').onclick = () => quitScene.close();
 quitScene.addEventListener('close', () => {
   quitVideo.pause();
   (difficultyPicker.hidden ? run : difficultyPicker.querySelector('[data-difficulty]')).focus();
+});
+
+const bedroomScene = document.querySelector('#bedroom-scene');
+const bedroomVideo = document.querySelector('#bedroom-video');
+const bedroomContinue = document.querySelector('#bedroom-continue');
+
+function showBedroomCutscene() {
+  bedroomContinue.textContent = 'Skip Cutscene';
+  bedroomVideo.muted = muted;
+  bedroomVideo.currentTime = 0;
+  bedroomScene.showModal();
+  bedroomVideo.play().catch(() => {
+    if (bedroomVideo.error) bedroomScene.close();
+    else bedroomContinue.textContent = 'Continue';
+  });
+}
+bedroomVideo.addEventListener('ended', () => bedroomScene.close());
+bedroomVideo.addEventListener('error', () => {
+  if (bedroomScene.open) bedroomScene.close();
+});
+bedroomContinue.onclick = () => bedroomScene.close();
+bedroomScene.addEventListener('close', () => {
+  bedroomVideo.pause();
+  run.focus();
 });
 
 function currentBoard(){return newHallway ? difficulties[difficulty].board : 'Escape';}
@@ -1027,10 +1055,11 @@ run.onclick = () => {
       run.textContent = 'START SECOND DASH';
       showBubble('Keep going!');
     } else if (levelIndex + 1 < levels.length) {
-      playSound('win');
+      if (levelIndex !== 0) playSound('win');
       levelIndex++;
       status.textContent = levelIndex === 1 ? 'Bedroom door clear. Get across the hallway!' : 'Bathroom in sight. One last slice!';
       run.textContent = 'NEXT LEVEL';
+      if (levelIndex === 1) showBedroomCutscene();
     } else {
       playSound('win');
       levelIndex = 0;
