@@ -433,7 +433,7 @@ section{
 <section id="cheese" class="attract" aria-label="Escape the Moldy Cheese">
   <div id="chase-scene"><img id="chase-anim" src="assets/chase.webp" alt="Kids running down a haunted hallway, chased by a grinning man swinging moldy cheese on a hanger" width="560" height="304"></div>
   <div id="sprint-scene" hidden>
-    <img id="sprint-art" src="assets/sprint-hallway.webp" alt="Chris chases the kids down the hallway with moldy cheese on a hanger">
+    <img src="assets/sprint-chase-clear.webp" alt="Chris chases the kids down the hallway with moldy cheese on a hanger">
   </div>
   <div id="sprint-hud" hidden>
     <span id="sprint-distance"></span>
@@ -915,18 +915,6 @@ function startHall(now){
   hallFrame=requestAnimationFrame(hallTick);
 }
 const sprintScene = document.querySelector('#sprint-scene');
-const sprintArt = document.querySelector('#sprint-art');
-const sprintMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-const sprintPoster = 'assets/sprint-hallway.webp';
-const sprintAnimation = 'assets/sprint-chase-motion.webp';
-function syncSprintArt() {
-  const source = sprintActive && !sprintMotion?.matches ? sprintAnimation : sprintPoster;
-  if (sprintArt.getAttribute('src') !== source) sprintArt.src = source;
-}
-sprintArt.addEventListener('error', () => {
-  if (sprintArt.getAttribute('src') === sprintAnimation) sprintArt.src = sprintPoster;
-});
-sprintMotion?.addEventListener?.('change', syncSprintArt);
 const sprintHud = document.querySelector('#sprint-hud');
 const sprintDistance = document.querySelector('#sprint-distance');
 const sprintClock = document.querySelector('#sprint-clock');
@@ -941,7 +929,6 @@ function updateSprintDistance() {
 }
 function startSprint(now) {
   sprintActive = true;
-  syncSprintArt();
   stepsLeft = sprintSteps;
   sprintDeadline = now + difficulties[difficulty].sprintTime;
   sprintHud.hidden = false;
@@ -974,8 +961,7 @@ function finishSprint(now, escaped) {
 function stop() {
   if (sprintActive) {
     sprintActive = false;
-    syncSprintArt();
-    cancelAnimationFrame(sprintFrame);
+      cancelAnimationFrame(sprintFrame);
     sprintHud.hidden = true;
   }
   if(hallActive)endHall();
