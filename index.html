@@ -32,21 +32,25 @@
 #call-mom{margin:10px 0 0;background:#ffd066;color:#382047}
 #mom-status{margin:8px 0;color:#ffeaca}
 @media(prefers-reduced-motion:reduce){#cheese-sprite{transition:none}#cheese.fake-out .slice,#chris-cameo img{animation:none}}
-#escape-title{font-weight:800;color:#ffd066}#rescue-sister{margin:6px 6px 6px 0}</style>
+#escape-title{font-weight:800;color:#ffd066}#rescue-sister{margin:6px 6px 6px 0}
+#cheese.hall-active #cheese-sprite{display:none}
+#hall-runner,#hall-obstacle{position:absolute;bottom:25%;font-size:clamp(24px,8cqw,52px);pointer-events:none;line-height:1;transform:translateX(-50%)}
+#hall-runner{left:22%}
+#hall-obstacle{left:92%}
+</style>
 <main>
 <nav hidden aria-label="Choose a gift"><button aria-pressed="true" data-game="psych">Wait for iiiit…</button><button aria-pressed="false" data-game="cheese">Moldy Cheese</button></nav>
 <section id="psych" hidden aria-label="Wait for iiiit"><p id="quote" aria-live="polite">Tap for a line.</p><button id="sense">I’M SENSING SOMETHING…</button></section>
-<section id="cheese" aria-label="Escape the Moldy Cheese"><div id="cheese-sprite" aria-hidden="true"><div class="slice"></div></div><p id="status" aria-live="polite">You have to pee. Chris has other plans.</p><button id="run">OPEN THE DOOR</button></section>
+<section id="cheese" aria-label="Escape the Moldy Cheese"><div id="cheese-sprite" aria-hidden="true"><div class="slice"></div></div><div id="hall-runner" hidden aria-hidden="true">🏃</div><div id="hall-obstacle" hidden aria-hidden="true"></div><p id="status" aria-live="polite">You have to pee. Chris has other plans.</p><button id="run">OPEN THE DOOR</button></section>
 <button id="call-mom" type="button" hidden>MOM!</button><p id="mom-status" aria-live="polite" hidden></p><p id="escape-stats" aria-live="polite" hidden></p>
 <p id="cheese-benchmark" hidden></p>
 <div id="chris-cameo" hidden><img src="./chris.webp?v=4" alt="Pixel-art Chris peeking around the doorframe"><p><strong>Chris:</strong> “It wasn’t even that moldy.”</p></div>
 <p id="escape-title" hidden></p><button id="rescue-sister" type="button" hidden>Fine, I’ll go back</button>
 <button id="share-escape" type="button" hidden>Challenge someone</button>
 <p id="escape-share-status" aria-live="polite" hidden></p>
-<div id="audio-controls"><button id="sound" type="button" aria-pressed="true">Sound on</button></div>
+<div id="audio-controls"><button id="sound" type="button" aria-pressed="true">Sound on</button><button id="test-sound" type="button">Test sound</button></div>
 <div id="shared-scoreboard"></div></main>
-<script src="./score-ui.js">sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',[['Escape','Escape']]);
-</script><script>
+<script src="./score-ui.js"></script><script>
 
 const sound = document.querySelector('#sound');
 let muted = false;
@@ -57,6 +61,10 @@ sound.onclick = () => {
   sound.setAttribute('aria-pressed', String(!muted));
   if (!muted) playSound('pop');
 };
+document.querySelector('#test-sound').onclick = () => {
+  if (muted) sound.onclick();
+  else playSound('pop');
+};
 const effects = {
   clue: [[392, 0, .12], [494, .12, .12], [587, .24, .15]],
   pop: [[660, 0, .12, 'sine', 310]],
@@ -65,12 +73,20 @@ const effects = {
   caught: [[280, 0, .13], [165, .12, .22]],
   win: [[392, 0, .11], [523, .11, .11], [659, .22, .11], [784, .33, .24]],
 };
-function playSound(effect) {
+async function playSound(effect) {
+  try {
+    await playCheeseEffect(effect);
+  } catch {
+    // Audio availability should never interrupt the game.
+  }
+}
+async function playCheeseEffect(effect) {
   if (muted) return;
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) return;
   audioContext ??= new Audio();
-  if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+  if (audioContext.state !== 'running') await audioContext.resume();
+  if (muted || audioContext.state !== 'running') return;
   const start = audioContext.currentTime + .01;
   for (const [frequency, offset, length, wave = 'triangle', end = frequency] of effects[effect]) {
     const oscillator = audioContext.createOscillator();
@@ -80,7 +96,7 @@ function playSound(effect) {
     oscillator.frequency.setValueAtTime(frequency, time);
     oscillator.frequency.exponentialRampToValueAtTime(end, time + length);
     volume.gain.setValueAtTime(.001, time);
-    volume.gain.linearRampToValueAtTime(wave === 'sawtooth' ? .04 : .11, time + .015);
+    volume.gain.linearRampToValueAtTime(wave === 'sawtooth' ? .11 : .22, time + .015);
     volume.gain.exponentialRampToValueAtTime(.001, time + length);
     oscillator.connect(volume).connect(audioContext.destination);
     oscillator.start(time);
@@ -142,9 +158,10 @@ const incomingSeed = Number(params.get('swing'));
 const targetAttempts = Number(params.get('attempts'));
 const targetMs = Number(params.get('time'));
 const hasChallenge = Number.isInteger(incomingSeed) && incomingSeed > 0 && incomingSeed < 2147483647
-  && Number.isSafeInteger(targetAttempts) && targetAttempts >= 4
+  && Number.isSafeInteger(targetAttempts) && targetAttempts >= (params.get('timing') === '4' ? 3 : 4)
   && Number.isSafeInteger(targetMs) && targetMs > 0;
-const timing = hasChallenge ? params.get('timing') : '3';
+const timing = hasChallenge ? params.get('timing') : '4';
+const newHallway = timing === '4';
 const clearWindows = timing === '2' ? [[650, 780], [330, 410], [205, 275]] : [[540, 670], [285, 365], [195, 240]];
 const newSeed = () => 1 + Math.floor(Math.random() * 2147483646);
 let seed = hasChallenge ? incomingSeed : newSeed();
@@ -163,7 +180,7 @@ const rescue = document.querySelector('#rescue-sister');
 let rescuing = false;
 function recordTitle() {
   if (momUsed) return 'Mom’s Favorite';
-  if (attempts === 4) return 'First-Try Fugitive';
+  if (attempts === (newHallway ? 3 : 4)) return 'First-Try Fugitive';
   return attempts >= 8 ? 'Still Afraid of Cheese' : 'Hallway Hero';
 }
 rescue.onclick = () => {
@@ -194,7 +211,7 @@ function hideEscapeShare() {
 shareEscape.onclick = async () => {
   const gameUrl = new URL(location.href);
   gameUrl.search = new URLSearchParams({swing:seed,attempts,time:Math.round(activeMs)});
-  if (timing === '2' || timing === '3') gameUrl.searchParams.set('timing', timing);
+  if (['2','3','4'].includes(timing)) gameUrl.searchParams.set('timing', timing);
   const attemptLabel = attempts === 1 ? 'attempt' : 'attempts';
   const message = '🧀 '+recordTitle()+'! I escaped the moldy cheese in '+(activeMs/1000).toFixed(1)+' seconds and '+attempts+' '+attemptLabel+(momUsed?' (with help from Mom)':'')+'. Your sister is still in there. Can you beat me? '+gameUrl;
   try {
@@ -211,7 +228,7 @@ shareEscape.onclick = async () => {
   if (!shareEscape.hidden) shareStatus.hidden = false;
 };
 
-const recordKey = 'family-arcade-cheese-best-v1';
+const recordKey = newHallway ? 'family-arcade-cheese-hallway-best-v1' : 'family-arcade-cheese-best-v1';
 let personalBest = 0;
 try { personalBest = Number(localStorage.getItem(recordKey)) || 0; } catch {}
 function showStats(finished = false) {
@@ -225,7 +242,78 @@ document.querySelector('#sense').onclick = () => {
   quote.textContent = lines[quoteIndex];
   quoteIndex = (quoteIndex + 1) % lines.length;
 };
+const cheeseBoards=[['Hallway Dash','Hallway Dash'],['Escape','Original escape']];
+const runner=document.querySelector('#hall-runner');
+const obstacle=document.querySelector('#hall-obstacle');
+const obstacles=[
+  {icon:'🛻',name:'Toy truck',duration:1900,miss:'SQUEAK! Great. Now Chris knows you’re out.'},
+  {icon:'🧺',name:'Laundry basket',duration:1600,miss:'You tripped over the laundry basket.'},
+  {icon:'👟',name:'Pile of shoes',duration:1350,miss:'You face-planted in a pile of shoes.'}
+];
+let hallIndex, approachStart, jumpStart, impulsed, hallFrame, hallActive=false;
+const jumpDuration=690;
+function endHall(){
+  hallActive=false;
+  cancelAnimationFrame(hallFrame);
+  runner.hidden=true;
+  obstacle.hidden=true;
+  cheese.classList.remove('hall-active');
+}
+function nextObstacle(now){
+  approachStart=now;
+  jumpStart=-Infinity;
+  impulsed=false;
+  const next=obstacles[hallIndex];
+  obstacle.textContent=next.icon;
+  obstacle.style.left='92%';
+  runner.style.transform='translate(-50%, 0)';
+  status.textContent='Hallway Dash · '+(hallIndex+1)+'/3 · '+next.name;
+}
+function hallTick(now){
+  if(!hallActive)return;
+  const next=obstacles[hallIndex];
+  const contactAt=approachStart+next.duration;
+  const travel=Math.min(1,(now-approachStart)/next.duration);
+  obstacle.style.left=(92-70*travel)+'%';
+  const progress=Math.min(1,(now-jumpStart)/jumpDuration);
+  const height=90*progress*(1-progress);
+  runner.style.transform='translate(-50%, -'+height+'cqw)';
+  if(now>=contactAt){
+    const age=contactAt-jumpStart;
+    if(age<90||age>jumpDuration-90){
+      activeMs+=now-attemptStart;
+      stop();
+      playSound(hallIndex===0?'squeak':'caught');
+      status.textContent=next.miss;
+      run.textContent='TRY HALLWAY AGAIN';
+      return;
+    }
+    if(++hallIndex===obstacles.length){
+      activeMs+=now-attemptStart;
+      stop();
+      levelIndex=2;
+      playSound('win');
+      status.textContent='Bathroom in sight. One last slice!';
+      run.textContent='NEXT LEVEL';
+      return;
+    }
+    nextObstacle(now);
+  }
+  hallFrame=requestAnimationFrame(hallTick);
+}
+function startHall(now){
+  hallActive=true;
+  hallIndex=0;
+  cheese.classList.add('hall-active');
+  runner.hidden=false;
+  obstacle.hidden=false;
+  mom.hidden=true;
+  run.textContent='JUMP';
+  nextObstacle(now);
+  hallFrame=requestAnimationFrame(hallTick);
+}
 function stop() {
+  if(hallActive)endHall();
   clearTimeout(timer);
   playing = false;
   mom.disabled = true;
@@ -239,7 +327,7 @@ function swing(isClear, directionLeft = isClear && swingRandom() < 0.5) {
   cheese.classList.toggle('left-direction', clear && directionLeft);
   const level = levels[levelIndex];
   const [minimum, maximum] = !isClear ? [level.blockedMin, level.blockedMax]
-    : timing === '2' || timing === '3' ? clearWindows[levelIndex] : [level.clearMin, level.clearMax];
+    : ['2','3','4'].includes(timing) ? clearWindows[levelIndex] : [level.clearMin, level.clearMax];
   let delay = minimum + Math.floor(swingRandom() * (maximum - minimum + 1));
   if (isClear && momPending && !rescuing) {
     momPending = false;
@@ -268,6 +356,15 @@ function cueSwing() {
   timer = setTimeout(() => swing(true, left), 240);
 }
 run.onclick = () => {
+  if(hallActive){
+    const now=performance.now();
+    if(!impulsed || now-jumpStart>=jumpDuration){
+      jumpStart=now;
+      impulsed=true;
+      playSound('pop');
+    }
+    return;
+  }
   if (rescuing) {
     rescuing = false;
     stop();
@@ -313,7 +410,7 @@ run.onclick = () => {
         personalBest = activeMs;
         try { localStorage.setItem(recordKey, String(personalBest)); } catch {}
       }
- sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',[['Escape','Escape']],[{mode:'Escape',points:attempts,ms:Math.round(activeMs)}]);
+ sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards,[{mode:newHallway?'Hallway Dash':'Escape',points:attempts,ms:Math.round(activeMs)}]);
       showStats(true);
       cameo.querySelector('p').textContent = 'Chris: “It wasn’t even that moldy.”';
       cameo.hidden = false;
@@ -333,7 +430,7 @@ run.onclick = () => {
     return;
   }
   hideEscapeShare();
-  sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',[['Escape','Escape']]);
+  sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards);
   if (run.textContent === 'PLAY AGAIN') {
     attempts = 0;
     activeMs = 0;
@@ -350,6 +447,7 @@ run.onclick = () => {
   cheese.dataset.level = String(levelIndex);
   mom.hidden = false;
   mom.disabled = momUsed;
+  if(newHallway && levelIndex===1){startHall(attemptStart);return;}
   playSound('door');
   status.textContent = 'Level ' + (levelIndex + 1) + ' · ' + levels[levelIndex].name + (levelIndex === 1 ? ' · Dash '+(hallwayDash+1)+'/2' : '');
   run.textContent = 'MAKE A RUN FOR IT';
@@ -358,7 +456,7 @@ run.onclick = () => {
 tabs.forEach(tab => tab.onclick = () => {
   stop();
   hideEscapeShare();
-  sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',[['Escape','Escape']]);
+  sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards);
   rescuing = false;
   levelIndex = 0;
   cheese.classList.remove('clear', 'left-direction');
@@ -376,4 +474,5 @@ tabs.forEach(tab => tab.onclick = () => {
 });
 showStats();
 updateBenchmark();
+if (!cheese.hidden) sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards);
 </script></html>
