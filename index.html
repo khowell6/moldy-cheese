@@ -80,7 +80,14 @@ section{
   background-position:center;
 }
 #cheese[data-level="1"]{background-image:url(./hallway.webp)}
-#cheese[data-level="bathroom"]{background-image:url(./bathroom.webp)}
+#cheese[data-level="backyard"]{
+  background-image:
+    repeating-linear-gradient(90deg,#a47355 0 8%,#80573e 8% 9%,transparent 9% 10%),
+    linear-gradient(#433656 0 38%,#514b38 38% 70%,#426239 70% 100%);
+  background-size:100% 32%,100% 100%;
+  background-position:center 57%,center;
+  background-repeat:no-repeat;
+}
 #cheese.attract,
 #cheese.hall-active{background-image:none;background-color:#1a0f18}
 
@@ -473,7 +480,8 @@ section{
   <button id="bedroom-continue" type="button" autofocus>Skip Cutscene</button>
 </dialog>
 <dialog class="cutscene" id="ending-scene" aria-label="Game complete">
-  <video id="ending-video" src="assets/ending-cutscene.mp4" preload="none" playsinline controls aria-label="Ending cutscene"></video>
+  <h2>You made it to the backyard!</h2>
+  <video id="ending-video" src="assets/quit-cutscene.mp4" preload="none" muted playsinline controls aria-label="Backyard cutscene"></video>
   <button id="ending-play" type="button" hidden>Play Cutscene</button>
   <button id="ending-continue" type="button" autofocus>Skip Cutscene</button>
 </dialog>
@@ -544,17 +552,18 @@ let timer;
 const levels = [
   { name: 'Bedroom Door', clearMin: 620, clearMax: 770, blockedMin: 650, blockedMax: 1050 },
   { name: 'The Hallway', clearMin: 360, clearMax: 430, blockedMin: 650, blockedMax: 1500 },
-  { name: 'Bathroom Door', clearMin: 240, clearMax: 340, blockedMin: 650, blockedMax: 1700 },
+  { name: 'Backyard Door', clearMin: 240, clearMax: 340, blockedMin: 650, blockedMax: 1700 },
 ];
 let levelIndex = 0;
 let fakeOut = false;
+let bedroomFeintShown = false;
 let hallwayDash = 0;
 let attempts = 0;
 let activeMs = 0;
 let attemptStart;
 let failureIndex = 0;
 const caughtLines = [
-  'You shut the door and pretended you didn’t need the bathroom.',
+  'You shut the door and listened for another swing.',
   'Foiled by moldy cheese.',
   'You’re suddenly very interested in staying in your room.',
 ];
@@ -587,12 +596,13 @@ const requestedTiming = params.get('timing');
 const hasChallenge = Number.isInteger(incomingSeed) && incomingSeed > 0 && incomingSeed < 2147483647
   && Number.isSafeInteger(targetAttempts) && targetAttempts >= (requestedTiming === '4' ? 3 : 4)
   && Number.isSafeInteger(targetMs) && targetMs > 0;
-const timing = hasChallenge ? requestedTiming : '6';
-const tougherTiming = timing === '6';
+const timing = hasChallenge ? requestedTiming : '7';
+const tougherBedroom = timing === '7';
+const tougherTiming = timing === '6' || tougherBedroom;
 const hasSprint = timing === '5' || tougherTiming;
 const newHallway = timing === '4' || hasSprint;
 if (hasSprint) levels.splice(2, 0, {name:'Hallway Sprint'});
-const bathroomLevel = levels.length - 1;
+const backyardLevel = levels.length - 1;
 const difficulties={
  easy:{label:'Easy',description:'Longer door openings and slower obstacles.',door:1.5,hall:1.25,jump:65,sprintTime:6000,board:'Hallway Dash Easy'},
  medium:{label:'Medium',description:'Quicker swings and tighter jump timing.',door:tougherTiming ? .90 : 1,hall:tougherTiming ? .90 : 1,jump:tougherTiming ? 120 : 90,sprintTime:tougherTiming ? 4000 : 4800,board:'Hallway Dash'},
@@ -715,7 +725,7 @@ function setupCutscene(id, focusAfter) {
   return () => {
     play.hidden = true;
     skip.textContent = video.error ? 'Continue' : 'Skip Cutscene';
-    video.muted = muted;
+    video.muted = id === 'ending' || muted;
     video.currentTime = 0;
     scene.showModal();
     if (!video.error) playVideo();
@@ -792,7 +802,7 @@ function hideEscapeShare() {
 shareEscape.onclick = async () => {
   const gameUrl = new URL(location.href);
   gameUrl.search = new URLSearchParams({swing:seed,attempts,time:Math.round(activeMs)});
-  if (['2','3','4','5','6'].includes(timing)) gameUrl.searchParams.set('timing', timing);
+  if (['2','3','4','5','6','7'].includes(timing)) gameUrl.searchParams.set('timing', timing);
   if (newHallway) gameUrl.searchParams.set('difficulty', difficulty);
   const attemptLabel = attempts === 1 ? 'attempt' : 'attempts';
   const message = '🧀 '+recordTitle()+'! I escaped the moldy cheese in '+(activeMs/1000).toFixed(1)+' seconds and '+attempts+' '+attemptLabel+(momUsed?' (with help from Mom)':'')+'. Your sister is still in there. Can you beat me? '+gameUrl;
@@ -895,7 +905,7 @@ function hallTick(now){
       stop();
       levelIndex=2;
       playSound('win');
-      status.textContent=hasSprint?'Chris is right behind you. Get ready to sprint!':'Bathroom in sight. One last slice!';
+      status.textContent=hasSprint?'Chris is right behind you. Get ready to sprint!':'Backyard in sight. One last slice!';
       run.textContent='NEXT LEVEL';
       showBubble('We made it!');
       return;
@@ -924,7 +934,7 @@ let sprintActive = false;
 let sprintDeadline, sprintFrame, stepsLeft;
 
 function updateSprintDistance() {
-  sprintDistance.textContent = 'Bathroom · '+(stepsLeft * 2)+' m';
+  sprintDistance.textContent = 'Backyard door · '+(stepsLeft * 2)+' m';
   sprintScene.style.setProperty('--sprint-zoom', 1 + (sprintSteps - stepsLeft) * .025);
 }
 function startSprint(now) {
@@ -954,10 +964,10 @@ function tickSprint(now) {
 function finishSprint(now, escaped) {
   activeMs += now - attemptStart;
   stop();
-  if (escaped) levelIndex = bathroomLevel;
+  if (escaped) levelIndex = backyardLevel;
   showStats();
   playSound(escaped ? 'win' : 'caught');
-  status.textContent = escaped ? 'You reached the bathroom! One last slice.' : 'Chris caught up! '+sprintInstructions+' before time runs out.';
+  status.textContent = escaped ? 'You reached the back door! One last slice.' : 'Chris caught up! '+sprintInstructions+' before time runs out.';
   run.textContent = escaped ? 'NEXT LEVEL' : 'RETRY SPRINT';
 }
 function stop() {
@@ -980,15 +990,21 @@ function swing(isClear, directionLeft = isClear && swingRandom() < 0.5) {
   cheese.classList.toggle('left-direction', clear && directionLeft);
   const level = levels[levelIndex];
   const [minimum, maximum] = !isClear ? [level.blockedMin, level.blockedMax]
-    : ['2','3','4','5','6'].includes(timing) ? clearWindows[Math.min(levelIndex, 2)] : [level.clearMin, level.clearMax];
+    : ['2','3','4','5','6','7'].includes(timing) ? clearWindows[Math.min(levelIndex, 2)] : [level.clearMin, level.clearMax];
   let delay = minimum + Math.floor(swingRandom() * (maximum - minimum + 1));
-  if (isClear && newHallway) delay=Math.round(delay*difficulties[difficulty].door);
+  const harderBedroom = tougherBedroom && levelIndex === 0 && difficulty !== 'easy' && !rescuing;
+  if (isClear && newHallway) {
+    delay = Math.round(delay * difficulties[difficulty].door);
+    if (harderBedroom) delay = Math.round(delay * (difficulty === 'hard' ? .76 : .82));
+  }
   if (isClear && momPending && !rescuing) {
     momPending = false;
     delay += 450;
     momStatus.textContent = 'Mom slowed that swing!';
   }
-  if (!isClear && levelIndex === levels.length - 1 && swingRandom() < 0.55) {
+  const bedroomFeint = harderBedroom && !bedroomFeintShown;
+  if (!isClear && (bedroomFeint || (levelIndex === backyardLevel && swingRandom() < 0.55))) {
+    if (bedroomFeint) bedroomFeintShown = true;
     timer = setTimeout(() => {
       fakeOut = true;
       cheese.classList.add('fake-out');
@@ -1001,7 +1017,7 @@ function swing(isClear, directionLeft = isClear && swingRandom() < 0.5) {
       }, 360);
     }, delay);
   } else {
-    timer = setTimeout(!isClear && levelIndex === bathroomLevel ? cueSwing : () => swing(!isClear), delay);
+    timer = setTimeout(!isClear && levelIndex === backyardLevel ? cueSwing : () => swing(!isClear), delay);
   }
 }
 function cueSwing() {
@@ -1072,12 +1088,12 @@ run.onclick = () => {
     } else if (levelIndex + 1 < levels.length) {
       if (levelIndex !== 0) playSound('win');
       levelIndex++;
-      status.textContent = levelIndex === 1 ? 'Bedroom door clear. Get across the hallway!' : 'Bathroom in sight. One last slice!';
+      status.textContent = levelIndex === 1 ? 'Bedroom door clear. Get across the hallway!' : 'Backyard in sight. One last slice!';
       run.textContent = 'NEXT LEVEL';
       if (levelIndex === 1) showBedroomCutscene();
     } else {
       levelIndex = 0;
-      status.textContent = 'You escaped! Your sister is still in there.';
+      status.textContent = 'You made it to the backyard! Your sister is still inside.';
       run.textContent = 'PLAY AGAIN';
       showBubble('Safe at last!');
     run.hidden = true;
@@ -1121,13 +1137,14 @@ run.onclick = () => {
     try { personalBest=Number(localStorage.getItem(recordKey()))||0; } catch {}
   }
   updateBenchmark();
+  bedroomFeintShown = false;
   swingState = (seed + levelIndex * 1009 + hallwayDash * 313) % 2147483646 + 1;
   attempts++;
   attemptStart = performance.now();
   showStats();
   playing = true;
   const isSprint = hasSprint && levelIndex === 2;
-  cheese.dataset.level = isSprint ? 'sprint' : levelIndex === bathroomLevel ? 'bathroom' : String(levelIndex);
+  cheese.dataset.level = isSprint ? 'sprint' : levelIndex === backyardLevel ? 'backyard' : String(levelIndex);
   mom.hidden = false;
   mom.disabled = momUsed;
   syncScene();
