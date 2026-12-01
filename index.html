@@ -587,15 +587,16 @@ const requestedTiming = params.get('timing');
 const hasChallenge = Number.isInteger(incomingSeed) && incomingSeed > 0 && incomingSeed < 2147483647
   && Number.isSafeInteger(targetAttempts) && targetAttempts >= (requestedTiming === '4' ? 3 : 4)
   && Number.isSafeInteger(targetMs) && targetMs > 0;
-const timing = hasChallenge ? requestedTiming : '5';
-const newHallway = timing === '4' || timing === '5';
-const hasSprint = timing === '5';
+const timing = hasChallenge ? requestedTiming : '6';
+const tougherTiming = timing === '6';
+const hasSprint = timing === '5' || tougherTiming;
+const newHallway = timing === '4' || hasSprint;
 if (hasSprint) levels.splice(2, 0, {name:'Hallway Sprint'});
 const bathroomLevel = levels.length - 1;
 const difficulties={
  easy:{label:'Easy',description:'Longer door openings and slower obstacles.',door:1.5,hall:1.25,jump:65,sprintTime:6000,board:'Hallway Dash Easy'},
- medium:{label:'Medium',description:'The original Hallway Dash timing.',door:1,hall:1,jump:90,sprintTime:4800,board:'Hallway Dash'},
- hard:{label:'Hard',description:'Shorter openings and faster obstacles. Time your jumps closer.',door:.82,hall:.85,jump:130,sprintTime:3600,board:'Hallway Dash Hard'}
+ medium:{label:'Medium',description:'Quicker swings and tighter jump timing.',door:tougherTiming ? .90 : 1,hall:tougherTiming ? .90 : 1,jump:tougherTiming ? 120 : 90,sprintTime:tougherTiming ? 4000 : 4800,board:'Hallway Dash'},
+ hard:{label:'Hard',description:'Shorter openings and faster obstacles. Time your jumps closer.',door:tougherTiming ? .74 : .82,hall:tougherTiming ? .77 : .85,jump:tougherTiming ? 155 : 130,sprintTime:tougherTiming ? 3000 : 3600,board:'Hallway Dash Hard'}
 };
 const requestedDifficulty=params.get('difficulty');
 let difficulty=newHallway&&hasChallenge&&Object.hasOwn(difficulties,requestedDifficulty)?requestedDifficulty:'medium';
@@ -791,7 +792,7 @@ function hideEscapeShare() {
 shareEscape.onclick = async () => {
   const gameUrl = new URL(location.href);
   gameUrl.search = new URLSearchParams({swing:seed,attempts,time:Math.round(activeMs)});
-  if (['2','3','4','5'].includes(timing)) gameUrl.searchParams.set('timing', timing);
+  if (['2','3','4','5','6'].includes(timing)) gameUrl.searchParams.set('timing', timing);
   if (newHallway) gameUrl.searchParams.set('difficulty', difficulty);
   const attemptLabel = attempts === 1 ? 'attempt' : 'attempts';
   const message = '🧀 '+recordTitle()+'! I escaped the moldy cheese in '+(activeMs/1000).toFixed(1)+' seconds and '+attempts+' '+attemptLabel+(momUsed?' (with help from Mom)':'')+'. Your sister is still in there. Can you beat me? '+gameUrl;
@@ -918,8 +919,7 @@ const sprintScene = document.querySelector('#sprint-scene');
 const sprintHud = document.querySelector('#sprint-hud');
 const sprintDistance = document.querySelector('#sprint-distance');
 const sprintClock = document.querySelector('#sprint-clock');
-const sprintSteps = 6;
-const sprintInstructions = 'Tap Sprint '+sprintSteps+' times';
+let sprintSteps, sprintInstructions;
 let sprintActive = false;
 let sprintDeadline, sprintFrame, stepsLeft;
 
@@ -929,6 +929,8 @@ function updateSprintDistance() {
 }
 function startSprint(now) {
   sprintActive = true;
+  sprintSteps = tougherTiming && difficulty !== 'easy' ? 8 : 6;
+  sprintInstructions = 'Tap Sprint '+sprintSteps+' times';
   stepsLeft = sprintSteps;
   sprintDeadline = now + difficulties[difficulty].sprintTime;
   sprintHud.hidden = false;
@@ -978,7 +980,7 @@ function swing(isClear, directionLeft = isClear && swingRandom() < 0.5) {
   cheese.classList.toggle('left-direction', clear && directionLeft);
   const level = levels[levelIndex];
   const [minimum, maximum] = !isClear ? [level.blockedMin, level.blockedMax]
-    : ['2','3','4','5'].includes(timing) ? clearWindows[Math.min(levelIndex, 2)] : [level.clearMin, level.clearMax];
+    : ['2','3','4','5','6'].includes(timing) ? clearWindows[Math.min(levelIndex, 2)] : [level.clearMin, level.clearMax];
   let delay = minimum + Math.floor(swingRandom() * (maximum - minimum + 1));
   if (isClear && newHallway) delay=Math.round(delay*difficulties[difficulty].door);
   if (isClear && momPending && !rescuing) {
