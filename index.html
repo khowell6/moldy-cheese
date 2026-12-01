@@ -80,7 +80,7 @@ section{
   background-position:center;
 }
 #cheese[data-level="1"]{background-image:url(./hallway.webp)}
-#cheese[data-level="backyard"]{
+#cheese[data-level="backyard"],#cheese[data-level="yard"]{
   background-image:
     repeating-linear-gradient(90deg,#a47355 0 8%,#80573e 8% 9%,transparent 9% 10%),
     linear-gradient(#433656 0 38%,#514b38 38% 70%,#426239 70% 100%);
@@ -102,6 +102,16 @@ section{
   padding:6px 10px;background:#230f28;color:#fff1c9;border-radius:8px;
   font-weight:750;font-size:clamp(14px,4cqw,20px);
 }
+#action-controls{display:flex;gap:8px;margin:8px 0}
+#action-controls[hidden],#lane-track[hidden]{display:none}
+#action-controls button{flex:1;min-width:0;min-height:48px;margin:0;padding:8px 4px;touch-action:manipulation}
+#action-controls button[aria-pressed="true"]{outline:3px solid #fff1c9;outline-offset:-5px}
+#lane-track{position:absolute;inset:27% 5% 20%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;z-index:5;pointer-events:none}
+.chase-lane{position:relative;overflow:hidden;text-align:center;background:#200f28a0;border:2px dashed #fff1c980;border-radius:8px;color:#fff1c9;font-size:clamp(13px,3.8cqw,20px)}
+.chase-lane.active{border-style:solid;border-color:#ffd066}
+.lane-hazard,.lane-runner{display:block;position:absolute;left:0;right:0;font-size:clamp(19px,7cqw,38px);line-height:1}
+.lane-runner{bottom:0}
+#cheese[data-level="yard"] #cheese-sprite,#cheese.lane-active #cheese-sprite{display:none}
 #sprint-clock{display:block;width:100%;height:8px;accent-color:#ffd066}
 @media(prefers-reduced-motion:reduce){
   #sprint-scene img{transform:none;transition:none}
@@ -442,6 +452,11 @@ section{
   <div id="sprint-scene" hidden>
     <img src="assets/sprint-chase-clear.webp" alt="Chris chases the kids down the hallway with moldy cheese on a hanger">
   </div>
+  <div id="lane-track" hidden aria-hidden="true">
+    <div class="chase-lane">Left<span class="lane-hazard"></span><span class="lane-runner"></span></div>
+    <div class="chase-lane">Center<span class="lane-hazard"></span><span class="lane-runner"></span></div>
+    <div class="chase-lane">Right<span class="lane-hazard"></span><span class="lane-runner"></span></div>
+  </div>
   <div id="sprint-hud" hidden>
     <span id="sprint-distance"></span>
     <progress id="sprint-clock" aria-label="Time left before Chris catches up" max="1" value="1"></progress>
@@ -456,6 +471,12 @@ section{
   <p id="status" aria-live="polite">"Want some moldy cheese?!"</p>
 </section>
 <button id="run">OPEN THE DOOR</button>
+<div id="action-controls" hidden aria-label="Chase controls">
+  <button type="button" data-lane="0">Left</button>
+  <button type="button" data-lane="1">Center</button>
+  <button type="button" data-lane="2">Right</button>
+</div>
+<button id="duck-action" type="button" hidden>DUCK</button>
 <button id="call-mom" type="button" hidden>MOM!</button>
 <p id="mom-status" aria-live="polite" hidden></p>
 <p id="escape-stats" aria-live="polite" hidden></p>
@@ -594,15 +615,17 @@ const targetAttempts = Number(params.get('attempts'));
 const targetMs = Number(params.get('time'));
 const requestedTiming = params.get('timing');
 const hasChallenge = Number.isInteger(incomingSeed) && incomingSeed > 0 && incomingSeed < 2147483647
-  && Number.isSafeInteger(targetAttempts) && targetAttempts >= (requestedTiming === '4' ? 3 : 4)
+  && Number.isSafeInteger(targetAttempts) && targetAttempts >= (requestedTiming === '8' ? 5 : requestedTiming === '4' ? 3 : 4)
   && Number.isSafeInteger(targetMs) && targetMs > 0;
-const timing = hasChallenge ? requestedTiming : '7';
-const tougherBedroom = timing === '7';
+const timing = hasChallenge ? requestedTiming : '8';
+const laneChases = timing === '8';
+const tougherBedroom = timing === '7' || laneChases;
 const tougherTiming = timing === '6' || tougherBedroom;
 const hasSprint = timing === '5' || tougherTiming;
 const newHallway = timing === '4' || hasSprint;
 if (hasSprint) levels.splice(2, 0, {name:'Hallway Sprint'});
 const backyardLevel = levels.length - 1;
+const yardLevel = laneChases ? levels.push({name:'Backyard Dash'}) - 1 : -1;
 const difficulties={
  easy:{label:'Easy',description:'Longer door openings and slower obstacles.',door:1.5,hall:1.25,jump:65,sprintTime:6000,board:'Hallway Dash Easy'},
  medium:{label:'Medium',description:'Quicker swings and tighter jump timing.',door:tougherTiming ? .90 : 1,hall:tougherTiming ? .90 : 1,jump:tougherTiming ? 120 : 90,sprintTime:tougherTiming ? 4000 : 4800,board:'Hallway Dash'},
@@ -766,7 +789,7 @@ replayEscape.onclick = () => {
 let rescuing = false;
 function recordTitle() {
   if (momUsed) return 'Mom’s Favorite';
-  if (attempts === (timing === '4' ? 3 : 4)) return 'First-Try Fugitive';
+  if (attempts === (laneChases ? 5 : timing === '4' ? 3 : 4)) return 'First-Try Fugitive';
   return attempts >= 8 ? 'Still Afraid of Cheese' : 'Hallway Hero';
 }
 rescue.onclick = () => {
@@ -802,7 +825,7 @@ function hideEscapeShare() {
 shareEscape.onclick = async () => {
   const gameUrl = new URL(location.href);
   gameUrl.search = new URLSearchParams({swing:seed,attempts,time:Math.round(activeMs)});
-  if (['2','3','4','5','6','7'].includes(timing)) gameUrl.searchParams.set('timing', timing);
+  if (['2','3','4','5','6','7','8'].includes(timing)) gameUrl.searchParams.set('timing', timing);
   if (newHallway) gameUrl.searchParams.set('difficulty', difficulty);
   const attemptLabel = attempts === 1 ? 'attempt' : 'attempts';
   const message = '🧀 '+recordTitle()+'! I escaped the moldy cheese in '+(activeMs/1000).toFixed(1)+' seconds and '+attempts+' '+attemptLabel+(momUsed?' (with help from Mom)':'')+'. Your sister is still in there. Can you beat me? '+gameUrl;
@@ -820,7 +843,7 @@ shareEscape.onclick = async () => {
   if (!shareEscape.hidden) shareStatus.hidden = false;
 };
 
-const recordKey = () => !newHallway ? 'family-arcade-cheese-best-v1' : (hasSprint?'family-arcade-cheese-sprint-best-v1':'family-arcade-cheese-hallway-best-v1')+(difficulty==='medium'?'':'-'+difficulty);
+const recordKey = () => !newHallway ? 'family-arcade-cheese-best-v1' : (laneChases?'family-arcade-cheese-yard-best-v1':hasSprint?'family-arcade-cheese-sprint-best-v1':'family-arcade-cheese-hallway-best-v1')+(difficulty==='medium'?'':'-'+difficulty);
 let personalBest = 0;
 try { personalBest = Number(localStorage.getItem(recordKey())) || 0; } catch {}
 function showStats(finished = false) {
@@ -842,7 +865,18 @@ const obstacles=[
   {icon:'🧺',src:'assets/obstacle-basket.svg',name:'Laundry basket',duration:1600,miss:'You tripped over the laundry basket.'},
   {icon:'👟',src:'assets/obstacle-shoes.svg',name:'Pile of shoes',duration:1350,miss:'You face-planted in a pile of shoes.'}
 ];
+const duckAction = document.querySelector('#duck-action');
 let hallIndex, approachStart, contactAt, jumpStart, hallFrame, hallActive=false;
+let hallMove;
+function tryHallMove(move) {
+  if (!hallActive || move !== hallMove || jumpStart !== -Infinity) return;
+  const now = performance.now();
+  if (!canJump(now)) return;
+  jumpStart = now;
+  setJumpCue(move === 'duck' ? 'DUCKING…' : 'JUMPING…');
+  playSound('pop');
+}
+duckAction.onclick = () => tryHallMove('duck');
 const jumpDuration=690;
 function canJump(now){
   const timeToContact=contactAt-now;
@@ -850,13 +884,17 @@ function canJump(now){
   return timeToContact>=edge && timeToContact<=jumpDuration-edge;
 }
 function setJumpCue(label, ready=false){
-  if(run.textContent!==label) run.textContent=label;
-  run.classList.toggle('jump-ready',ready);
+  const runLabel = hallMove === 'duck' && laneChases ? 'JUMP' : label;
+  if(run.textContent!==runLabel) run.textContent=runLabel;
+  run.classList.toggle('jump-ready',ready && hallMove === 'jump');
+  duckAction.classList.toggle('jump-ready',ready && hallMove === 'duck');
   marker.classList.toggle('ready',ready);
   marker.classList.toggle('jumping',label==='JUMPING…');
 }
 function endHall(){
   hallActive=false;
+  duckAction.hidden=true;
+  duckAction.classList.remove('jump-ready');
   cancelAnimationFrame(hallFrame);
   marker.hidden=true;
   run.classList.remove('jump-ready');
@@ -871,12 +909,16 @@ function nextObstacle(now){
   contactAt=now+next.duration*difficulties[difficulty].hall;
   obstacle.replaceChildren();
   const art=document.createElement('img');
+  hallMove = laneChases && hallIndex === 1 ? 'duck' : 'jump';
   art.src=next.src;
   art.alt=next.name;
+  obstacle.style.top = hallMove === 'duck' ? '29%' : '';
+  duckAction.hidden = !laneChases;
+  duckAction.textContent = 'DUCK';
   obstacle.append(art);
   obstacle.style.left='92%';
   setJumpCue('GET READY…');
-  status.textContent=next.name+' · '+(hallIndex+1)+'/'+obstacles.length;
+  status.textContent=(hallMove === 'duck' ? 'Swinging laundry basket · Duck' : next.name+' · Jump')+' · '+(hallIndex+1)+'/'+obstacles.length;
 }
 function hallTick(now){
   if(!hallActive)return;
@@ -886,7 +928,8 @@ function hallTick(now){
   obstacle.style.left=(92-70*travel)+'%';
   if(now<contactAt && jumpStart===-Infinity){
     const ready=canJump(now);
-    setJumpCue(ready?'JUMP NOW!':'GET READY…',ready);
+    setJumpCue(ready ? (hallMove === 'duck' ? '↓ DUCK NOW!' : 'JUMP NOW!') : laneChases ? 'JUMP' : 'GET READY…',ready);
+    duckAction.textContent = ready && hallMove === 'duck' ? 'DUCK NOW!' : 'DUCK';
   }
   if(now>=contactAt){
     const age=contactAt-jumpStart;
@@ -895,7 +938,7 @@ function hallTick(now){
       activeMs+=now-attemptStart;
       stop();
       playSound(hallIndex===0?'squeak':'caught');
-      status.textContent=next.miss+' Tap when the button says JUMP NOW!';
+      status.textContent=hallMove === 'duck' ? 'The basket clipped you. Tap Duck when the cue appears.' : next.miss+' Tap when the button says JUMP NOW!';
       run.textContent='TRY HALLWAY AGAIN';
       showBubble('Look out!');
       return;
@@ -970,7 +1013,151 @@ function finishSprint(now, escaped) {
   status.textContent = escaped ? 'You reached the back door! One last slice.' : 'Chris caught up! '+sprintInstructions+' before time runs out.';
   run.textContent = escaped ? 'NEXT LEVEL' : 'RETRY SPRINT';
 }
+function completeEscape() {
+  levelIndex = 0;
+  status.textContent = 'You’re safe outside! Your sister is still inside.';
+  run.textContent = 'PLAY AGAIN';
+  showBubble('Safe at last!');
+  run.hidden = true;
+  replayEscape.hidden = false;
+  if (!personalBest || activeMs < personalBest) {
+  personalBest = activeMs;
+  try { localStorage.setItem(recordKey(), String(personalBest)); } catch {}
+  }
+  sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards,[{mode:currentBoard(),points:attempts,ms:Math.round(activeMs)}]);
+  showStats(true);
+  cameo.querySelector('p').textContent = 'Chris: “It wasn’t even that moldy.”';
+  cameo.hidden = false;
+  rescue.textContent = 'Rescue Your Sister';
+  rescue.hidden = false;
+  escapeTitle.textContent = '🏅 '+recordTitle();
+  escapeTitle.hidden = false;
+  mom.hidden = true;
+  momStatus.hidden = momUsed;
+  momStatus.textContent = '🏆 Escaped without telling Mom';
+  if (hasChallenge) {
+  const margin = targetAttempts - attempts || Math.round(targetMs/100) - Math.round(activeMs/100);
+  benchmark.textContent = margin > 0 ? 'You beat the challenge!' : margin < 0 ? 'Your challenger wins this round.' : 'Challenge tied!';
+  }
+  shareEscape.hidden = false;
+  showEndingCutscene();
+}
+
+const laneTrack = document.querySelector('#lane-track');
+const actionControls = document.querySelector('#action-controls');
+const chaseLanes = [...laneTrack.children];
+const laneButtons = [...actionControls.querySelectorAll('[data-lane]')];
+const chaseHazards = {
+  hallway: [{icon:'🧺',name:'laundry basket'}, {icon:'🛻',name:'toy truck'}, {icon:'👟',name:'shoes'}],
+  yard: [{icon:'💦',name:'sprinkler'}, {icon:'🪑',name:'patio chair'}, {icon:'🪴',name:'planter'}]
+};
+let chase, chaseFrame;
+
+function selectLane(lane) {
+  if (!chase || lane < 0 || lane >= chaseLanes.length) return;
+  chase.lane = lane;
+  chaseLanes.forEach((element, index) => {
+    element.classList.toggle('active', index === lane);
+    element.querySelector('.lane-runner').textContent = index === lane ? '🏃' : '';
+    laneButtons[index].setAttribute('aria-pressed', String(index === lane));
+  });
+}
+laneButtons.forEach(button => {
+  button.onclick = () => selectLane(Number(button.dataset.lane));
+});
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat ||
+      document.querySelector('dialog[open]') || event.target.matches('input, textarea, select, [contenteditable]')) return;
+  if (chase && ['ArrowLeft','ArrowRight','1','2','3'].includes(event.key)) {
+    event.preventDefault();
+    const lane = event.key === 'ArrowLeft' ? chase.lane - 1 :
+      event.key === 'ArrowRight' ? chase.lane + 1 : Number(event.key) - 1;
+    selectLane(lane);
+  } else if (hallActive && ['ArrowUp','ArrowDown'].includes(event.key)) {
+    event.preventDefault();
+    tryHallMove(event.key === 'ArrowDown' ? 'duck' : 'jump');
+  }
+});
+
+function startLaneWave(now) {
+  const first = Math.floor(swingRandom() * 3);
+  const twoBlocked = difficulty === 'hard' || (difficulty === 'medium' && chase.wave % 2 === 1);
+  const blocked = twoBlocked ? [first, (first + 1 + Math.floor(swingRandom() * 2)) % 3] : [first];
+  const hazards = chaseHazards[chase.yard ? 'yard' : 'hallway'];
+  chase.hazards = chaseLanes.map((lane, index) => {
+    const hazard = blocked.includes(index) ? hazards[(chase.wave + index) % hazards.length] : null;
+    const icon = lane.querySelector('.lane-hazard');
+    icon.textContent = hazard ? hazard.icon : '';
+    icon.style.top = '18%';
+    return hazard;
+  });
+  const labels = ['left','center','right'];
+  const warning = blocked.map(index => chase.hazards[index].name + ' ' + labels[index]).join(', ');
+  status.textContent = warning + ' · Pick a clear lane';
+  chase.started = now;
+  chase.duration = ({easy:1800, medium:1400, hard:1150})[difficulty] - (chase.yard ? 120 : 0) - chase.wave * 45;
+  sprintDistance.textContent = (chase.yard ? 'Gate' : 'Back door') + ' · ' + (chase.total - chase.wave) + ' obstacles left';
+  sprintClock.value = 1;
+}
+
+function tickLaneChase(now) {
+  if (!chase) return;
+  const progress = Math.min(1, (now - chase.started) / chase.duration);
+  sprintClock.value = 1 - progress;
+  chaseLanes.forEach(lane => { lane.querySelector('.lane-hazard').style.top = (18 + progress * 58) + '%'; });
+  if (progress === 1) {
+    const hit = chase.hazards[chase.lane];
+    const yard = chase.yard;
+    if (hit || ++chase.wave === chase.total) {
+      activeMs += now - attemptStart;
+      stop();
+      showStats();
+      if (hit) {
+        playSound('caught');
+        status.textContent = 'You ran into the ' + hit.name + '. Try a clear lane.';
+        run.textContent = yard ? 'RETRY BACKYARD DASH' : 'RETRY SPRINT';
+        run.focus();
+      } else if (yard) {
+        playSound('win');
+        completeEscape();
+      } else {
+        playSound('win');
+        levelIndex = backyardLevel;
+        status.textContent = 'You reached the back door! One last slice.';
+        run.textContent = 'NEXT LEVEL';
+        run.focus();
+      }
+      return;
+    }
+    startLaneWave(now);
+  }
+  chaseFrame = requestAnimationFrame(tickLaneChase);
+}
+
+function startLaneChase(now, yard) {
+  chase = {yard, wave:0, total:yard ? 5 : 4};
+  cheese.classList.add('lane-active');
+  actionControls.hidden = false;
+  laneTrack.hidden = false;
+  sprintHud.hidden = false;
+  mom.hidden = true;
+  run.hidden = true;
+  selectLane(1);
+  laneButtons[1].focus();
+  startLaneWave(now);
+  chaseFrame = requestAnimationFrame(tickLaneChase);
+}
+
 function stop() {
+  if (chase) {
+    chase = null;
+    cancelAnimationFrame(chaseFrame);
+    cheese.classList.remove('lane-active');
+    actionControls.hidden = true;
+    laneTrack.hidden = true;
+    sprintHud.hidden = true;
+    run.hidden = false;
+  }
   if (sprintActive) {
     sprintActive = false;
       cancelAnimationFrame(sprintFrame);
@@ -990,7 +1177,7 @@ function swing(isClear, directionLeft = isClear && swingRandom() < 0.5) {
   cheese.classList.toggle('left-direction', clear && directionLeft);
   const level = levels[levelIndex];
   const [minimum, maximum] = !isClear ? [level.blockedMin, level.blockedMax]
-    : ['2','3','4','5','6','7'].includes(timing) ? clearWindows[Math.min(levelIndex, 2)] : [level.clearMin, level.clearMax];
+    : ['2','3','4','5','6','7','8'].includes(timing) ? clearWindows[Math.min(levelIndex, 2)] : [level.clearMin, level.clearMax];
   let delay = minimum + Math.floor(swingRandom() * (maximum - minimum + 1));
   const harderBedroom = tougherBedroom && levelIndex === 0 && difficulty !== 'easy' && !rescuing;
   if (isClear && newHallway) {
@@ -1040,13 +1227,7 @@ run.onclick = () => {
     return;
   }
   if(hallActive){
-    const now=performance.now();
-    if(jumpStart===-Infinity && canJump(now)){
-      jumpStart=now;
-      setJumpCue('JUMPING…');
-      playSound('pop');
-
-    }
+    tryHallMove('jump');
     return;
   }
   if (rescuing) {
@@ -1088,37 +1269,13 @@ run.onclick = () => {
     } else if (levelIndex + 1 < levels.length) {
       if (levelIndex !== 0) playSound('win');
       levelIndex++;
-      status.textContent = levelIndex === 1 ? 'Bedroom door clear. Get across the hallway!' : 'Backyard in sight. One last slice!';
+      status.textContent = levelIndex === 1 ? 'Bedroom door clear. Get across the hallway!' :
+        levelIndex === yardLevel ? 'You’re outside! Dodge the sprinklers and patio furniture to reach the gate.' :
+        'Backyard in sight. One last slice!';
       run.textContent = 'NEXT LEVEL';
       if (levelIndex === 1) showBedroomCutscene();
     } else {
-      levelIndex = 0;
-      status.textContent = 'You made it to the backyard! Your sister is still inside.';
-      run.textContent = 'PLAY AGAIN';
-      showBubble('Safe at last!');
-    run.hidden = true;
-    replayEscape.hidden = false;
-      if (!personalBest || activeMs < personalBest) {
-        personalBest = activeMs;
-        try { localStorage.setItem(recordKey(), String(personalBest)); } catch {}
-      }
- sharedScores.mount(document.getElementById('shared-scoreboard'),'cheese',cheeseBoards,[{mode:currentBoard(),points:attempts,ms:Math.round(activeMs)}]);
-      showStats(true);
-      cameo.querySelector('p').textContent = 'Chris: “It wasn’t even that moldy.”';
-      cameo.hidden = false;
-      rescue.textContent = 'Rescue Your Sister';
-      rescue.hidden = false;
-      escapeTitle.textContent = '🏅 '+recordTitle();
-      escapeTitle.hidden = false;
-      mom.hidden = true;
-      momStatus.hidden = momUsed;
-      momStatus.textContent = '🏆 Escaped without telling Mom';
-      if (hasChallenge) {
-        const margin = targetAttempts - attempts || Math.round(targetMs/100) - Math.round(activeMs/100);
-        benchmark.textContent = margin > 0 ? 'You beat the challenge!' : margin < 0 ? 'Your challenger wins this round.' : 'Challenge tied!';
-      }
-      shareEscape.hidden = false;
-      showEndingCutscene();
+      completeEscape();
     }
     return;
   }
@@ -1144,11 +1301,15 @@ run.onclick = () => {
   showStats();
   playing = true;
   const isSprint = hasSprint && levelIndex === 2;
-  cheese.dataset.level = isSprint ? 'sprint' : levelIndex === backyardLevel ? 'backyard' : String(levelIndex);
+  cheese.dataset.level = isSprint ? 'sprint' : levelIndex === yardLevel ? 'yard' : levelIndex === backyardLevel ? 'backyard' : String(levelIndex);
   mom.hidden = false;
   mom.disabled = momUsed;
   syncScene();
   if(newHallway && levelIndex===1){startHall(attemptStart);return;}
+  if (laneChases && (isSprint || levelIndex === yardLevel)) {
+    startLaneChase(attemptStart, levelIndex === yardLevel);
+    return;
+  }
   if(isSprint){startSprint(attemptStart);return;}
   playSound('door');
   status.textContent = 'Level ' + (levelIndex + 1) + ' · ' + levels[levelIndex].name + (levelIndex === 1 ? ' · Dash '+(hallwayDash+1)+'/2' : '');
