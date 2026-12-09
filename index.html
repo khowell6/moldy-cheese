@@ -269,7 +269,7 @@
         color:#fff1bf; background:#382b58; border:1px solid #8171ae;
         border-radius:4px; padding:6px 12px; font-weight:800; cursor:pointer;
       }
-      .home-start { flex-wrap:wrap; gap:10px; }
+      .home-start { flex-wrap:wrap; align-items:center; gap:10px; }
       .score-dialog{
         width:min(460px,calc(100% - 24px)); padding:18px;
         color:var(--ink); background:#231b37; border:2px solid #8673ab;
@@ -283,6 +283,7 @@
       .score-dialog td:nth-child(2){overflow-wrap:anywhere;}
       .score-dialog label{display:block;margin-bottom:5px;}
       .score-dialog input{min-height:44px;max-width:100%;font:inherit;padding:4px 8px;}
+      #gameDifficulty, #scoreDifficulty {font:inherit;color:inherit;background:var(--panel);padding:6px 10px;border:1px solid var(--accent);border-radius:6px;}
       .score-dialog .score-link{margin:4px 0;}
     </style>
   </head>
@@ -319,6 +320,8 @@
       <div class="level-label" id="levelLabel">Level 1 • Bedroom Door</div>
 
       <div class="home-start" id="homeStart" style="display:none">
+        <label for="gameDifficulty">Difficulty</label>
+        <select id="gameDifficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select>
         <button class="big-btn home-start-btn" id="startBtn">Make a Run for It</button>
         <button class="score-link" id="homeScores" type="button">Leaderboard</button>
       </div>
@@ -351,7 +354,9 @@
 
 <dialog class="score-dialog" id="scoreDialog" aria-labelledby="scoreHeading">
   <h2 id="scoreHeading">Leaderboard</h2>
-  <p>Most crumbs wins. Fastest gameplay time breaks ties.</p>
+  <p>Most crumbs wins. Fastest gameplay time breaks ties. Each nickname gets one best run per difficulty.</p>
+  <label for="scoreDifficulty">Board</label>
+  <select id="scoreDifficulty"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="local">Old scores on this device</option></select>
   <form id="scoreForm" hidden>
     <p id="runScore"></p>
     <label for="scoreName">Player name</label>
@@ -364,7 +369,7 @@
     <thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">Crumbs</th><th scope="col">Time</th></tr></thead>
     <tbody id="scoreRows"></tbody>
   </table>
-  <p>Scores are saved in this browser.</p>
+  <p>Shared scores and nicknames are visible to anyone who opens the game.</p>
   <form method="dialog"><button class="score-link">Close</button></form>
 </dialog>
 <script>
@@ -1004,14 +1009,28 @@ const touch = new Set();
 const held = (...codes) => codes.some(code => keys.has(code) || touch.has(code));
 let crumbs = 0;
 let checkpointReached = false;
-const collected = new Set();
+let collected = new Set();
+const gameDifficulty = document.getElementById('gameDifficulty');
+let runDifficulty = 'medium';
+let pausedBedroom = null;
+let visitedSecret = false;
+const secretBoxX = 84;
+const secretRoom = {
+  room: 'secret',
+  title: 'Secret Room · The Crumb Stash',
+  colors: ['#17102b','#382444','#79506d','#ffc968'],
+  floors: [[0,320,153]],
+  ledges: [[61,42,124],[117,43,99],[174,42,118],[230,38,132]],
+  blocks: [], enemies: [],
+  bonusCrumbs: [[111,77],[163,78],[220,102]]
+};
 let hasKey = false;
 const overlap = (a,b) => a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
 
 function makePlatformer(def){
   const groundAt = x => def.floors.find(([left,right]) => x >= left && x < right)?.[2] ?? 180;
   const exit = def.floors.at(-1)[1] - 35;
-  const cameraLimit = exit-(def.doorSwing?215:285);
+  const cameraLimit = Math.max(0, exit-(def.doorSwing?215:285));
   const swing = def.doorSwing && {pivotX:exit-4,pivotY:groundAt(exit)-79,w:23,h:19,
     x:exit-15,y:groundAt(exit)-22};
   const solids = [
@@ -1038,7 +1057,8 @@ function makePlatformer(def){
     enemies.push({min,max,dir,x:dir>0?min:max,w:12,h:12,toy:true});
   }
   let toysStomped = 0;
-  let shots = [], toss = .9, time = 0, camera = 0, hearts = 3, invincible = 0;
+  const maxHearts = {easy:5, medium:3, hard:2}[runDifficulty];
+  let shots = [], toss = .9, time = 0, camera = 0, hearts = maxHearts, invincible = 0;
   let riding = null;
   let jumpBuffer = 0, grace = 0, grounded = false, face = 1;
   const spawn = () => checkpointReached ? def.checkpoint : 22;
@@ -1128,7 +1148,7 @@ function makePlatformer(def){
           toysStomped++;
           if(toysStomped===def.toys.length && !collected.has('toyBonus')){
             collected.add('toyBonus');
-            hearts = Math.min(3,hearts+1);
+            hearts = Math.min(maxHearts,hearts+1);
             crumbs += 5;
             setStatus('Toybox bonus! +5 crumbs and one heart if you lost one.');
             sfx.win();
@@ -1194,7 +1214,8 @@ function makePlatformer(def){
     if(screen!=='play') return;
     camera += (clamp(p.x-98,0,cameraLimit)-camera)*Math.min(1,dt*8);
     if(p.x>=exit && grounded){
-      if(def.key && !hasKey) setStatus('The door is locked. The gold key is on the high toy shelf to the left.');
+      if(def.room==='secret') leaveSecretRoom();
+      else if(def.key && !hasKey) setStatus('The door is locked. The gold key is on the high toy shelf to the left.');
       else if(boss?.hp) setStatus('Chris still has the gate locked. Jump on him '+boss.hp+' more '+(boss.hp===1?'time.':'times.'));
       else finishLevel();
     }
@@ -1228,6 +1249,15 @@ function makePlatformer(def){
         rect(light,x+6,28,18,10); rect(wall,x+6,40,18,23);
         rect(trim,x+13,26,3,41); rect(trim,x+4,45,22,3);
         rect(trim,x+1,102,3,44);
+      }
+    }
+    if(def.room==='secret'){
+      for(let row=0;row<7;row++){
+        for(let col=0;col<9;col++){
+          const x = col*40+(row%2)*20;
+          rect('#69405d',x,24+row*18,35,2);
+          rect('#4d3051',x,26+row*18,2,13);
+        }
       }
     }
     if(bedroom){
@@ -1431,14 +1461,20 @@ function makePlatformer(def){
       rect(s.box?'#ad693e':trim,s.x,s.y,s.w,s.h);
       rect(s.box?'#ffcd77':light,s.x,s.y,s.w,3);
       if(s.box){
+        if(bedroom && s.x===secretBoxX && !visitedSecret){
+          rect('#fff39d',s.x+5,s.y+1,6,2);
+          rect('#ffd34d',s.x+7,s.y+3,2,2);
+        }
         rect('#68473d',s.x+3,s.y+5,10,6); rect('#d79958',s.x+6,s.y+6,4,4);
       } else if(s.h>9){
         for(let x=s.x+8;x<s.x+s.w-1;x+=16) rect(wall,x,s.y+7,2,s.h-7);
       }
     }
-    const checkpointY = groundAt(def.checkpoint);
-    rect('#e7ddaa',def.checkpoint,checkpointY-28,2,28);
-    rect(checkpointReached?'#90eb9f':'#f7ae55',def.checkpoint+2,checkpointY-28,12,7);
+    if(def.checkpoint!==undefined){
+      const checkpointY = groundAt(def.checkpoint);
+      rect('#e7ddaa',def.checkpoint,checkpointY-28,2,28);
+      rect(checkpointReached?'#90eb9f':'#f7ae55',def.checkpoint+2,checkpointY-28,12,7);
+    }
     const exitY = groundAt(exit);
     const locked = (def.key && !hasKey) || boss?.hp>0;
     if(bedroom){
@@ -1524,7 +1560,40 @@ function makePlatformer(def){
     ctx.drawImage(pixel,0,0,W,H);
     ctx.imageSmoothingEnabled = true;
   }
-  return {update,draw,hud,jump(){ jumpBuffer=.13; }};
+  return {
+    update, draw, hud,
+    jump(){ jumpBuffer=.13; },
+    enterBox(){
+      const centered = p.x+p.w/2;
+      if(def.room==='bedroom' && !visitedSecret && grounded &&
+         centered>=secretBoxX && centered<=secretBoxX+16 &&
+         Math.abs(p.y+p.h-(groundAt(secretBoxX)-14))<1){
+        enterSecretRoom();
+      }
+    }
+  };
+}
+
+function enterSecretRoom(){
+  pausedBedroom = {level,collected,checkpointReached};
+  checkpointReached = false;
+  visitedSecret = true;
+  collected = new Set();
+  keys.clear(); touch.clear();
+  level = makePlatformer(secretRoom);
+  levelLabel.textContent = secretRoom.title;
+  setStatus('You found the crumb stash! Collect the bonus crumbs and take the exit on the right.');
+  sfx.good();
+  level.hud();
+}
+
+function leaveSecretRoom(){
+  ({level,collected,checkpointReached} = pausedBedroom);
+  pausedBedroom = null;
+  keys.clear(); touch.clear();
+  levelLabel.textContent = LEVELS[0].title;
+  setStatus('Back in the bedroom. The bonus crumbs are yours!');
+  level.hud();
 }
 
 function startLevel(i){
@@ -1550,6 +1619,7 @@ function startLevel(i){
     });
   }
   addPointerBtn('Jump ↑','go',()=>level?.jump(),null).addEventListener('click',()=>level?.jump());
+  if(i===0) addPointerBtn('↓ Down','',()=>level?.enterBox(),null);
   gameQuit.hidden = false;
   startMusic();
 }
@@ -1594,7 +1664,7 @@ function advance(){
   else if(levelIndex === 3) startLevel(4);
   else playBackyardScene(()=>playVideo('ending',()=>{
     screen = 'win'; showScreen('scr-win');
-    finishedScore = {crumbs, ms:Math.round(runTime)};
+    finishedScore = {crumbs, ms:Math.round(runTime), difficulty:runDifficulty};
     setStatus('You escaped the moldy cheese!');
     setInfo(crumbs+' crumbs · '+formatTime(finishedScore.ms));
     sfx.win();
@@ -1610,17 +1680,18 @@ const scoreRows = document.getElementById('scoreRows');
 let runTime = 0;
 let stageStartedAt = null;
 let finishedScore = null;
+let localScores = [];
 let scores = [];
 try {
   const saved = JSON.parse(localStorage.getItem(scoreKey) || '[]');
   if(Array.isArray(saved)){
-    scores = saved.filter(entry => entry && typeof entry.name==='string' &&
+    localScores = saved.filter(entry => entry && typeof entry.name==='string' &&
       Number.isSafeInteger(entry.crumbs) && entry.crumbs>=0 &&
       Number.isSafeInteger(entry.ms) && entry.ms>=0);
   }
 } catch {}
 const rankScores = (a,b) => b.crumbs-a.crumbs || a.ms-b.ms;
-scores = scores.sort(rankScores).slice(0,10);
+localScores = localScores.sort(rankScores).slice(0,10);
 
 function closeStageTimer(){
   if(stageStartedAt===null) return;
@@ -1650,44 +1721,97 @@ function renderScores(){
   document.getElementById('emptyScores').hidden = scores.length!==0;
 }
 
+const scoreDifficulty = document.getElementById('scoreDifficulty');
+const scoreSubmit = scoreForm.querySelector('button');
+const emptyScores = document.getElementById('emptyScores');
+const scoreApi = 'https://moldy-cheese-leaderboard.movingllama11.chatgpt.site/scores';
+let loadId = 0;
+let saving = false;
+
+async function requestScores(difficulty, entry){
+  const response = await fetch(scoreApi+'?difficulty='+encodeURIComponent(difficulty), {
+    ...(entry ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(entry)} : {}),
+    signal: AbortSignal.timeout(10000)
+  });
+  const data = await response.json();
+  if(!response.ok || !Array.isArray(data)) throw new Error(data.error || 'Leaderboard temporarily unavailable.');
+  return data;
+}
+
+async function loadScores(){
+  const id = ++loadId;
+  const mode = scoreDifficulty.value;
+  scores = mode==='local' ? localScores : [];
+  renderScores();
+  scoreMessage.textContent = mode==='local' ? '' : 'Loading scores…';
+  if(mode==='local') return;
+  emptyScores.hidden = true;
+  try {
+    const board = await requestScores(mode);
+    if(id!==loadId) return;
+    scores = board;
+    renderScores();
+    scoreMessage.textContent = '';
+  } catch {
+    if(id===loadId) scoreMessage.textContent = 'Could not load scores. Close and reopen the board to retry.';
+  }
+}
+
+scoreDifficulty.addEventListener('change',loadScores);
+
 function openScores(){
   if(scoreDialog.open) return;
   scoreForm.hidden = !finishedScore;
-  scoreMessage.textContent = '';
+  scoreDifficulty.value = finishedScore?.difficulty || gameDifficulty.value;
   if(finishedScore){
     document.getElementById('runScore').textContent =
-      finishedScore.crumbs+' crumbs · '+formatTime(finishedScore.ms);
+      finishedScore.crumbs+' crumbs · '+formatTime(finishedScore.ms)+' · '+finishedScore.difficulty;
     scoreName.value = '';
   }
-  renderScores();
   scoreDialog.showModal();
+  loadScores();
 }
 
 document.getElementById('homeScores').addEventListener('click',openScores);
 document.getElementById('winScores').addEventListener('click',openScores);
-scoreForm.addEventListener('submit',event=>{
+scoreForm.addEventListener('submit',async event=>{
   event.preventDefault();
-  const name = scoreName.value.trim().slice(0,16);
-  if(!finishedScore || !name){
-    scoreMessage.textContent = 'Enter a player name to save your score.';
+  if(saving || !finishedScore) return;
+  const name = scoreName.value.trim();
+  if(!name){
+    scoreMessage.textContent = 'Enter a nickname to save your score.';
     return;
   }
-  const entry = {...finishedScore,name};
-  scores = [...scores,entry].sort(rankScores).slice(0,10);
-  finishedScore = null;
-  scoreForm.hidden = true;
-  document.getElementById('winScores').textContent = 'Leaderboard';
+  const run = finishedScore;
+  const {difficulty, crumbs, ms} = run;
+  ++loadId;
+  saving = true;
+  scoreSubmit.disabled = true;
+  scoreDifficulty.disabled = true;
+  scoreMessage.textContent = 'Saving score…';
   try {
-    localStorage.setItem(scoreKey,JSON.stringify(scores));
-    scoreMessage.textContent = scores.includes(entry) ? 'Score saved!' : 'This run finished outside the top 10.';
-  } catch {
-    scoreMessage.textContent = 'This browser blocked saving. Scores will clear when you close the game.';
+    scores = await requestScores(difficulty,{name,crumbs,ms});
+    scoreDifficulty.value = difficulty;
+    if(finishedScore===run){
+      finishedScore = null;
+      scoreForm.hidden = true;
+      document.getElementById('winScores').textContent = 'Leaderboard';
+    }
+    renderScores();
+    scoreMessage.textContent = 'Run submitted. The board keeps your best score.';
+  } catch(error) {
+    scoreMessage.textContent = error.message+' Your run is still available to submit.';
+  } finally {
+    saving = false;
+    scoreSubmit.disabled = false;
+    scoreDifficulty.disabled = false;
   }
-  renderScores();
 });
 
 function resetRun(){
   runTime = 0; stageStartedAt = null; finishedScore = null;
+  runDifficulty = gameDifficulty.value;
+  pausedBedroom = null; visitedSecret = false;
   document.getElementById('winScores').textContent = 'Save Score / Leaderboard';
   crumbs = 0; checkpointReached = false; collected.clear(); hasKey = false; particles = [];
   pendingRetry = false;
@@ -1710,6 +1834,9 @@ window.addEventListener('keydown', (e)=>{
   if(jumpKeys.includes(e.code)){
     e.preventDefault();
     if(!e.repeat) level.jump();
+  } else if(e.code==='ArrowDown' || e.code==='KeyS'){
+    e.preventDefault();
+    if(!e.repeat) level.enterBox();
   } else if(moveKeys.includes(e.code)){
     e.preventDefault(); keys.add(e.code);
   }
