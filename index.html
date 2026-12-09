@@ -258,6 +258,11 @@
       .frame::after { background: none; }
       canvas#game { image-rendering: pixelated; }
       .controls .ctl-btn { flex: 1 1 0; min-width: 0; padding-inline: 4px; }
+      .controls .drop {
+        min-height:44px; color:#102a29; background:#8fe6d2;
+        box-shadow:0 5px 0 #387c70; white-space:nowrap;
+        font-size:clamp(14px,3.4vw,20px);
+      }
       .controls .go { background: #f3c768; color: #2d1e30; box-shadow: 0 5px 0 #a57231; }
       @media (max-height:500px) and (orientation:landscape) {
         .wrap { max-width: min(100%, 115vh); }
@@ -1569,7 +1574,9 @@ function makePlatformer(def){
          centered>=secretBoxX && centered<=secretBoxX+16 &&
          Math.abs(p.y+p.h-(groundAt(secretBoxX)-14))<1){
         enterSecretRoom();
+        return true;
       }
+      return false;
     }
   };
 }
@@ -1578,6 +1585,7 @@ function enterSecretRoom(){
   pausedBedroom = {level,collected,checkpointReached};
   checkpointReached = false;
   visitedSecret = true;
+  document.getElementById('dropButton')?.remove();
   collected = new Set();
   keys.clear(); touch.clear();
   level = makePlatformer(secretRoom);
@@ -1618,8 +1626,19 @@ function startLevel(i){
       touch.delete(code); button.classList.remove('held');
     });
   }
+  if(i===0 && !visitedSecret){
+    const down = document.createElement('button');
+    down.type = 'button';
+    down.id = 'dropButton';
+    down.className = 'ctl-btn drop';
+    down.textContent = '↓ DOWN';
+    down.addEventListener('click',()=>{
+      if(level?.enterBox()) return;
+      if(!visitedSecret) setStatus('Stand on the first wooden box with the gold glint, then tap ↓ DOWN.');
+    });
+    controlsEl.appendChild(down);
+  }
   addPointerBtn('Jump ↑','go',()=>level?.jump(),null).addEventListener('click',()=>level?.jump());
-  if(i===0) addPointerBtn('↓ Down','',()=>level?.enterBox(),null);
   gameQuit.hidden = false;
   startMusic();
 }
